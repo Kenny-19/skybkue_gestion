@@ -84,7 +84,7 @@ class RoomsScreen extends ConsumerWidget {
                       icon: const Icon(Icons.forward_to_inbox, size: 16),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: BsColors.sunrise,
-                        side: const BorderSide(color: BsColors.sunrise),
+                        side: BorderSide(color: BsColors.sunrise),
                       ),
                       onPressed: () => showHotelSupplyRequest(context, ref),
                       label: const Text('Demander ravitaillement'),
@@ -95,7 +95,7 @@ class RoomsScreen extends ConsumerWidget {
                       icon: const Icon(Icons.group_add, size: 16),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: BsColors.sky,
-                        side: const BorderSide(color: BsColors.sky),
+                        side: BorderSide(color: BsColors.sky),
                       ),
                       onPressed: () => showGroupCheckIn(context, ref, rooms),
                       label: const Text('Check-in groupé'),

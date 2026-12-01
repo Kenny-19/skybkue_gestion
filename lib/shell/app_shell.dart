@@ -146,7 +146,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       body: Row(
         children: [
           _Sidebar(index: index < 0 ? 0 : index, dests: dests),
-          const VerticalDivider(width: 1, color: BsColors.line),
+          VerticalDivider(width: 1, color: BsColors.line),
           Expanded(
             child: Column(
               children: [
@@ -185,7 +185,7 @@ class _Sidebar extends ConsumerWidget {
 
     return Container(
       width: 200,
-      color: BsColors.ink,
+      color: BsColors.rail,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -220,35 +220,66 @@ class _Sidebar extends ConsumerWidget {
   }
 }
 
+/// Choix du thème : un bouton dans la barre, un menu des cinq thèmes.
 class _ThemeToggle extends ConsumerWidget {
   const _ThemeToggle();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mode = ref.watch(themeModeProvider);
-    final isDark = mode == ThemeMode.dark;
+    final actuel = ref.watch(themeProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: InkWell(
-        onTap: () => ref.read(themeModeProvider.notifier).state =
-            isDark ? ThemeMode.light : ThemeMode.dark,
-        borderRadius: BorderRadius.circular(BsRadius.sm),
+      child: PopupMenuButton<BsTheme>(
+        key: const Key('choix-theme'),
+        tooltip: 'Changer de thème',
+        position: PopupMenuPosition.over,
+        offset: const Offset(0, -8),
+        color: BsColors.paper,
+        onSelected: (t) => ThemeController.choisir(ref, t),
+        itemBuilder: (_) => [
+          for (final t in BsTheme.values)
+            PopupMenuItem<BsTheme>(
+              value: t,
+              height: 52,
+              child: Row(
+                children: [
+                  _Nuancier(t.palette),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(t.libelle,
+                            style: BsType.body(13,
+                                w: FontWeight.w700, color: BsColors.ink)),
+                        Text(t.description,
+                            style: BsType.body(11, color: BsColors.slate)),
+                      ],
+                    ),
+                  ),
+                  if (t == actuel)
+                    Icon(Icons.check, size: 18, color: BsColors.sky),
+                ],
+              ),
+            ),
+        ],
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           decoration: BoxDecoration(
-            color: BsColors.inkSoft,
+            color: BsColors.railSoft,
             borderRadius: BorderRadius.circular(BsRadius.sm),
           ),
           child: Row(
             children: [
-              Icon(isDark ? Icons.dark_mode : Icons.light_mode,
-                  size: 16, color: BsColors.sunrise),
+              Icon(Icons.palette_outlined, size: 16, color: BsColors.sunrise),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(isDark ? 'Mode sombre' : 'Mode clair',
+                child: Text('Thème : ${actuel.libelle}',
+                    overflow: TextOverflow.ellipsis,
                     style: BsType.body(12,
                         w: FontWeight.w600, color: Colors.white)),
               ),
-              _MiniTrack(dark: isDark),
+              _Nuancier(actuel.palette),
             ],
           ),
         ),
@@ -257,32 +288,25 @@ class _ThemeToggle extends ConsumerWidget {
   }
 }
 
-class _MiniTrack extends StatelessWidget {
-  final bool dark;
-  const _MiniTrack({required this.dark});
+/// Trois pastilles : le fond, la couleur principale, l'accent.
+class _Nuancier extends StatelessWidget {
+  final BsPalette p;
+  const _Nuancier(this.p);
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOut,
-      width: 28,
-      height: 16,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: dark ? BsColors.sky : BsColors.slateSoft.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: AnimatedAlign(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut,
-        alignment: dark ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
+    Widget pastille(Color c) => Container(
           width: 12,
           height: 12,
-          decoration:
-              const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-        ),
-      ),
+          margin: const EdgeInsets.only(left: 2),
+          decoration: BoxDecoration(
+            color: c,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white24),
+          ),
+        );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [pastille(p.papyrus), pastille(p.sky), pastille(p.sunrise)],
     );
   }
 }
@@ -311,7 +335,7 @@ class _Brand extends StatelessWidget {
                   Container(
                     width: 10,
                     height: 10,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                         color: BsColors.sunrise, shape: BoxShape.circle),
                   ),
                   const SizedBox(width: 10),
@@ -352,9 +376,9 @@ class _NavItemState extends State<_NavItem> {
   Widget build(BuildContext context) {
     final active = widget.active;
     final bg = active
-        ? BsColors.inkSoft
+        ? BsColors.railSoft
         : (_hover
-            ? BsColors.inkSoft.withValues(alpha: 0.5)
+            ? BsColors.railSoft.withValues(alpha: 0.5)
             : Colors.transparent);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -376,7 +400,7 @@ class _NavItemState extends State<_NavItem> {
                   width: 3,
                   height: 18,
                   margin: const EdgeInsets.only(right: 10),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: BsColors.sunrise,
                     borderRadius: BorderRadius.all(Radius.circular(2)),
                   ),
@@ -396,7 +420,7 @@ class _NavItemState extends State<_NavItem> {
                 Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: BsColors.danger,
                     borderRadius: BorderRadius.all(Radius.circular(8)),
                   ),
@@ -424,7 +448,7 @@ class _UserChip extends ConsumerWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: BsColors.inkSoft,
+          color: BsColors.railSoft,
           borderRadius: BorderRadius.circular(BsRadius.sm),
         ),
         child: Row(
@@ -461,8 +485,7 @@ class _UserChip extends ConsumerWidget {
                 ref.read(authProvider.notifier).logout();
                 context.go('/login');
               },
-              icon:
-                  const Icon(Icons.logout, size: 16, color: BsColors.slateSoft),
+              icon: Icon(Icons.logout, size: 16, color: BsColors.slateSoft),
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
             ),

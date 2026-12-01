@@ -37,8 +37,7 @@ class UpdateBanner extends ConsumerWidget {
               color: BsColors.sunrise.withValues(alpha: 0.25),
               borderRadius: BorderRadius.circular(BsRadius.sm),
             ),
-            child: const Icon(Icons.system_update,
-                size: 18, color: BsColors.sunrise),
+            child: Icon(Icons.system_update, size: 18, color: BsColors.sunrise),
           ),
           const SizedBox(width: 12),
           Expanded(

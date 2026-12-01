@@ -30,12 +30,12 @@ class NotificationsBell extends ConsumerWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           decoration: BoxDecoration(
-            color: BsColors.inkSoft,
+            color: BsColors.railSoft,
             borderRadius: BorderRadius.circular(BsRadius.sm),
           ),
           child: Row(children: [
             Stack(clipBehavior: Clip.none, children: [
-              const Icon(Icons.notifications_outlined,
+              Icon(Icons.notifications_outlined,
                   size: 16, color: BsColors.sunrise),
               if (unseen > 0)
                 Positioned(
@@ -44,7 +44,7 @@ class NotificationsBell extends ConsumerWidget {
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: BsColors.danger,
                       shape: BoxShape.circle,
                     ),
@@ -104,7 +104,7 @@ class _NotificationsPanel extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(children: [
-                const Icon(Icons.notifications, color: BsColors.sunrise),
+                Icon(Icons.notifications, color: BsColors.sunrise),
                 const SizedBox(width: 8),
                 Text('Mes demandes de ravitaillement',
                     style: BsType.display(18, w: FontWeight.w700)),
@@ -130,7 +130,7 @@ class _NotificationsPanel extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Center(
                     child: Column(children: [
-                      const Icon(Icons.inbox_outlined,
+                      Icon(Icons.inbox_outlined,
                           size: 42, color: BsColors.slateSoft),
                       const SizedBox(height: 8),
                       Text('Aucune demande émise récemment.',
@@ -144,7 +144,7 @@ class _NotificationsPanel extends ConsumerWidget {
                     shrinkWrap: true,
                     itemCount: requests.length,
                     separatorBuilder: (_, __) =>
-                        const Divider(height: 1, color: BsColors.line),
+                        Divider(height: 1, color: BsColors.line),
                     itemBuilder: (_, i) => _RequestRow(req: requests[i]),
                   ),
                 ),
@@ -197,8 +197,7 @@ class _RequestRow extends StatelessWidget {
           // en note plutôt qu'en "N × produit".
           if (req.articleId == null && req.location == DbLocation.hotel) ...[
             Row(children: [
-              const Icon(Icons.hotel_outlined,
-                  size: 12, color: BsColors.sunrise),
+              Icon(Icons.hotel_outlined, size: 12, color: BsColors.sunrise),
               const SizedBox(width: 6),
               Text('DEMANDE HÔTEL',
                   style: BsType.eyebrow(color: BsColors.sunrise)),

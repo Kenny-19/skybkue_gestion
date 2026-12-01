@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app.dart';
+import 'core/theme_mode.dart';
 import 'core/cloud_config.dart';
 import 'data/database.dart';
 import 'services/auto_backup.dart';
@@ -90,6 +91,9 @@ Future<void> main() async {
     // Verificateur de mise a jour a distance (check au boot + toutes
     // les 6h). Non-bloquant, silencieux si aucun manifest configure.
     UpdateService.instance.start();
+
+    // Le thème de ce poste, avant le premier écran.
+    await ThemeController.charger(AppDatabase.instance);
 
     runApp(const ProviderScope(child: BlueSkyApp()));
   }, (error, stack) {

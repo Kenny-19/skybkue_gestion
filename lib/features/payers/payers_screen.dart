@@ -118,7 +118,7 @@ class _PayersScreenState extends ConsumerState<PayersScreen> {
   Widget _headerRow() => Container(
         padding:
             const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 14),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: BsColors.line)),
         ),
         child: Row(children: [
@@ -187,9 +187,8 @@ class _PayerRow extends StatelessWidget {
         padding:
             const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 14),
         decoration: BoxDecoration(
-          border: last
-              ? null
-              : const Border(bottom: BorderSide(color: BsColors.line)),
+          border:
+              last ? null : Border(bottom: BorderSide(color: BsColors.line)),
         ),
         child: Row(children: [
           Expanded(

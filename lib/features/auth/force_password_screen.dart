@@ -85,7 +85,7 @@ class _ForcePasswordScreenState extends ConsumerState<ForcePasswordScreen> {
     final me = ref.watch(authProvider).user;
 
     return Scaffold(
-      backgroundColor: BsColors.ink,
+      backgroundColor: BsColors.rail,
       body: Center(
         child: SingleChildScrollView(
           child: ConstrainedBox(

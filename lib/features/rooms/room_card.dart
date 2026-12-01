@@ -64,7 +64,7 @@ class RoomCard extends StatelessWidget {
             Text(room.number, style: BsType.display(28, w: FontWeight.w700)),
             const Spacer(),
             if (overdue)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(right: 4),
                 child: Icon(Icons.notifications_active,
                     size: 16, color: BsColors.danger),
@@ -110,7 +110,7 @@ class RoomCard extends StatelessWidget {
                         SizedBox(width: 8),
                         Text('Éditer'),
                       ])),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                       value: '__delete',
                       child: Row(children: [
                         Icon(Icons.delete_outline,
@@ -183,7 +183,7 @@ class RoomCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(BsRadius.sm),
                 ),
                 child: Row(children: [
-                  const Icon(Icons.sticky_note_2_outlined,
+                  Icon(Icons.sticky_note_2_outlined,
                       size: 12, color: BsColors.slate),
                   const SizedBox(width: 4),
                   Expanded(
@@ -253,7 +253,7 @@ class RoomImagePreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (path == null || path!.isEmpty) {
-      return const Center(
+      return Center(
         child: Icon(Icons.hotel_outlined, size: 30, color: BsColors.slateSoft),
       );
     }
@@ -262,7 +262,7 @@ class RoomImagePreview extends StatelessWidget {
         path!,
         fit: BoxFit.cover,
         cacheWidth: decodeWidth,
-        errorBuilder: (_, __, ___) => const Center(
+        errorBuilder: (_, __, ___) => Center(
             child: Icon(Icons.broken_image_outlined,
                 size: 22, color: BsColors.slateSoft)),
       );
@@ -271,7 +271,7 @@ class RoomImagePreview extends StatelessWidget {
       File(path!),
       fit: BoxFit.cover,
       cacheWidth: decodeWidth,
-      errorBuilder: (_, __, ___) => const Center(
+      errorBuilder: (_, __, ___) => Center(
           child: Icon(Icons.broken_image_outlined,
               size: 22, color: BsColors.slateSoft)),
     );

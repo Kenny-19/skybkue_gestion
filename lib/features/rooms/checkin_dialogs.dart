@@ -318,8 +318,7 @@ void showGroupCheckIn(BuildContext ctx, WidgetRef ref, List<Room> allRooms) {
                         borderRadius: BorderRadius.circular(BsRadius.sm),
                       ),
                       child: Row(children: [
-                        const Icon(Icons.info_outline,
-                            size: 14, color: BsColors.sky),
+                        Icon(Icons.info_outline, size: 14, color: BsColors.sky),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(

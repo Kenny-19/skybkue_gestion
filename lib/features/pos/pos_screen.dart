@@ -378,7 +378,7 @@ class _SearchField extends StatelessWidget {
         isDense: true,
         hintText: 'Rechercher un produit…',
         hintStyle: BsType.body(13, color: BsColors.slateSoft),
-        prefixIcon: const Icon(Icons.search, size: 18, color: BsColors.slate),
+        prefixIcon: Icon(Icons.search, size: 18, color: BsColors.slate),
         suffixIcon: hasText
             ? IconButton(
                 icon: const Icon(Icons.close, size: 16),
@@ -392,15 +392,15 @@ class _SearchField extends StatelessWidget {
         fillColor: BsColors.paper,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BsRadius.sm),
-          borderSide: const BorderSide(color: BsColors.line),
+          borderSide: BorderSide(color: BsColors.line),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BsRadius.sm),
-          borderSide: const BorderSide(color: BsColors.line),
+          borderSide: BorderSide(color: BsColors.line),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(BsRadius.sm),
-          borderSide: const BorderSide(color: BsColors.ink, width: 1.5),
+          borderSide: BorderSide(color: BsColors.ink, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       ),
@@ -434,12 +434,12 @@ class _CategoryTabs extends StatelessWidget {
               ),
               child: Row(children: [
                 Icon(c.icon,
-                    size: 14, color: active ? Colors.white : BsColors.ink),
+                    size: 14, color: active ? BsColors.onInk : BsColors.ink),
                 const SizedBox(width: 8),
                 Text(c.label,
                     style: BsType.body(13,
                         w: FontWeight.w600,
-                        color: active ? Colors.white : BsColors.ink)),
+                        color: active ? BsColors.onInk : BsColors.ink)),
               ]),
             ),
           ),
@@ -562,8 +562,7 @@ class _TileState extends State<_Tile> {
                       top: 8,
                       right: 8,
                       child: outOfStock
-                          ? const _StockBadge(
-                              label: 'ÉPUISÉ', color: BsColors.danger)
+                          ? _StockBadge(label: 'ÉPUISÉ', color: BsColors.danger)
                           : avail != null && avail <= 5
                               ? _StockBadge(
                                   label: '$avail rest.',
@@ -657,7 +656,7 @@ class _RoomPicker extends ConsumerWidget {
             onPressed: () async {
               await pull.pullNow();
             },
-            icon: const Icon(Icons.refresh, color: BsColors.slate),
+            icon: Icon(Icons.refresh, color: BsColors.slate),
           ),
         ]),
         const SizedBox(height: 6),
@@ -720,7 +719,7 @@ class _RoomPicker extends ConsumerWidget {
                       Border.all(color: BsColors.sky.withValues(alpha: 0.3)),
                 ),
                 child: Row(children: [
-                  const Icon(Icons.business, size: 12, color: BsColors.sky),
+                  Icon(Icons.business, size: 12, color: BsColors.sky),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text('Facturation à : ${p.name}',
@@ -1058,7 +1057,7 @@ class _Ticket extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.receipt_long_outlined,
+                          Icon(Icons.receipt_long_outlined,
                               size: 40, color: BsColors.slateSoft),
                           const SizedBox(height: 12),
                           Text('Aucun article',
@@ -1115,14 +1114,14 @@ class _Ticket extends StatelessWidget {
                         Icon(p.icon,
                             size: 11,
                             color: p == cart.payment
-                                ? Colors.white
+                                ? BsColors.onInk
                                 : BsColors.ink),
                         const SizedBox(width: 4),
                         Text(p.label,
                             style: BsType.body(10,
                                 w: FontWeight.w700,
                                 color: p == cart.payment
-                                    ? Colors.white
+                                    ? BsColors.onInk
                                     : BsColors.ink)),
                       ]),
                     ),
@@ -1151,7 +1150,7 @@ class _Ticket extends StatelessWidget {
                         size: 16),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: BsColors.sunrise,
-                      side: const BorderSide(color: BsColors.sunrise),
+                      side: BorderSide(color: BsColors.sunrise),
                     ),
                     onPressed: cart.isEmpty ? null : onCredit,
                     label: const Text('Enregistrer en dette'),

@@ -390,7 +390,7 @@ Future<BillingDraft?> showBillingDetailsDialog(
                           if (rem > 0) ...[
                             const SizedBox(height: 10),
                             Row(children: [
-                              const Icon(Icons.local_offer,
+                              Icon(Icons.local_offer,
                                   size: 14, color: BsColors.sunrise),
                               const SizedBox(width: 6),
                               Expanded(
@@ -413,7 +413,7 @@ Future<BillingDraft?> showBillingDetailsDialog(
                     padding: const EdgeInsets.symmetric(
                         vertical: 10, horizontal: 12),
                     decoration: BoxDecoration(
-                      color: BsColors.ink,
+                      color: BsColors.rail,
                       borderRadius: BorderRadius.circular(BsRadius.sm),
                     ),
                     child: Column(children: [

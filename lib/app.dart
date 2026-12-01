@@ -32,7 +32,8 @@ class BlueSkyApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(_routerProvider);
-    final mode = ref.watch(themeModeProvider);
+    // Reconstruit l'application quand le thème change.
+    ref.watch(themeProvider);
     // Synchronise Currency.rate avec la table settings dès qu'un admin
     // met à jour le taux (utilisé sur les PDF pour l'équivalent USD).
     final rate = ref.watch(rateProvider).asData?.value;
@@ -56,8 +57,6 @@ class BlueSkyApp extends ConsumerWidget {
       title: 'Skyblue',
       debugShowCheckedModeBanner: false,
       theme: buildBlueSkyTheme(),
-      darkTheme: buildBlueSkyThemeDark(),
-      themeMode: mode,
       routerConfig: router,
     );
   }

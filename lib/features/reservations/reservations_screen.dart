@@ -77,7 +77,7 @@ class ReservationsScreen extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(BsRadius.md),
                     ),
                     child: Column(children: [
-                      const Icon(Icons.calendar_today_outlined,
+                      Icon(Icons.calendar_today_outlined,
                           size: 40, color: BsColors.slateSoft),
                       const SizedBox(height: 10),
                       Text('Aucune réservation à venir',
@@ -280,7 +280,7 @@ class _ReservationCard extends ConsumerWidget {
                     ),
                     if (overdue) ...[
                       const SizedBox(width: 4),
-                      const Icon(Icons.warning_amber,
+                      Icon(Icons.warning_amber,
                           size: 14, color: BsColors.danger),
                     ],
                   ]),
@@ -296,7 +296,7 @@ class _ReservationCard extends ConsumerWidget {
                   // l'application, et une couleur qu'on maîtrise.
                   if (r.guestPhone != null && r.guestPhone!.isNotEmpty)
                     Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.phone_outlined,
+                      Icon(Icons.phone_outlined,
                           size: 12, color: BsColors.slate),
                       const SizedBox(width: 4),
                       Flexible(
@@ -339,7 +339,7 @@ class _ReservationCard extends ConsumerWidget {
                     constraints:
                         const BoxConstraints(minWidth: 24, minHeight: 24),
                     onPressed: () => previewReservationPdf(ref, data),
-                    icon: const Icon(Icons.picture_as_pdf_outlined,
+                    icon: Icon(Icons.picture_as_pdf_outlined,
                         color: BsColors.sunrise),
                   ),
                   if (canManage && !archived) ...[
@@ -350,7 +350,7 @@ class _ReservationCard extends ConsumerWidget {
                         icon: const Icon(Icons.login, size: 14),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: BsColors.success,
-                          side: const BorderSide(color: BsColors.success),
+                          side: BorderSide(color: BsColors.success),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 8, vertical: 4),
                         ),
@@ -367,8 +367,7 @@ class _ReservationCard extends ConsumerWidget {
                       constraints:
                           const BoxConstraints(minWidth: 24, minHeight: 24),
                       onPressed: () => _confirmCancel(context, ref),
-                      icon: const Icon(Icons.cancel_outlined,
-                          color: BsColors.danger),
+                      icon: Icon(Icons.cancel_outlined, color: BsColors.danger),
                     ),
                   ],
                 ]),
@@ -649,7 +648,7 @@ class _ReservationDialogState extends ConsumerState<_ReservationDialog> {
                                   style:
                                       BsType.body(10, color: BsColors.slate)),
                               secondary: r.status == DbRoomStatus.occupee
-                                  ? const Icon(Icons.circle,
+                                  ? Icon(Icons.circle,
                                       size: 8, color: BsColors.danger)
                                   : null,
                             );
@@ -699,7 +698,7 @@ class _ReservationDialogState extends ConsumerState<_ReservationDialog> {
                     icon: const Icon(Icons.picture_as_pdf_outlined, size: 14),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: BsColors.sunrise,
-                      side: const BorderSide(color: BsColors.sunrise),
+                      side: BorderSide(color: BsColors.sunrise),
                     ),
                     onPressed: _busy ? null : () => _preview(sorted),
                     label: const Text('Aperçu', style: TextStyle(fontSize: 12)),

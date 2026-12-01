@@ -35,8 +35,7 @@ class BandeauARegler extends StatelessWidget {
               padding: const EdgeInsets.symmetric(
                   horizontal: BsSpace.xl, vertical: BsSpace.sm),
               child: Row(children: [
-                const Icon(Icons.report_outlined,
-                    size: 18, color: BsColors.danger),
+                Icon(Icons.report_outlined, size: 18, color: BsColors.danger),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -105,7 +104,7 @@ class _ListeARegler extends StatelessWidget {
                         shrinkWrap: true,
                         itemCount: liste.length,
                         separatorBuilder: (_, __) =>
-                            const Divider(height: 20, color: BsColors.line),
+                            Divider(height: 20, color: BsColors.line),
                         itemBuilder: (_, i) {
                           final o = liste[i];
                           return Row(

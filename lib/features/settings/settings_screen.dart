@@ -139,7 +139,7 @@ class SettingsScreen extends ConsumerWidget {
                     icon: const Icon(Icons.cloud_sync_outlined, size: 16),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: BsColors.danger,
-                      side: const BorderSide(color: BsColors.danger),
+                      side: BorderSide(color: BsColors.danger),
                     ),
                     onPressed: () => _confirmMirrorRestore(context, ref),
                     label: const Text('Récupérer depuis les données miroir'),
@@ -482,7 +482,7 @@ class _CloudSectionState extends State<_CloudSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.cloud_outlined, size: 18, color: BsColors.sky),
+            Icon(Icons.cloud_outlined, size: 18, color: BsColors.sky),
             const SizedBox(width: 8),
             Text('Stockage cloud (Supabase)',
                 style: BsType.heading(16, w: FontWeight.w600)),
@@ -543,7 +543,7 @@ class _CloudSectionState extends State<_CloudSection> {
                 border: Border.all(color: BsColors.sky.withValues(alpha: 0.25)),
               ),
               child: Row(children: [
-                const Icon(Icons.schedule, size: 16, color: BsColors.sky),
+                Icon(Icons.schedule, size: 16, color: BsColors.sky),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
@@ -716,7 +716,7 @@ class _CurrencySectionState extends ConsumerState<_CurrencySection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.currency_exchange, size: 18, color: BsColors.sky),
+            Icon(Icons.currency_exchange, size: 18, color: BsColors.sky),
             const SizedBox(width: 8),
             Text('Taux de change (FC → USD)',
                 style: BsType.heading(16, w: FontWeight.w600)),
@@ -799,7 +799,7 @@ class _ResetTransactionsSection extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.warning_amber_outlined,
+            Icon(Icons.warning_amber_outlined,
                 size: 18, color: BsColors.danger),
             const SizedBox(width: 8),
             Text('Réinitialiser les transactions (lancement prod)',
@@ -831,7 +831,7 @@ class _ResetTransactionsSection extends ConsumerWidget {
             icon: const Icon(Icons.delete_sweep, size: 16),
             style: OutlinedButton.styleFrom(
               foregroundColor: BsColors.danger,
-              side: const BorderSide(color: BsColors.danger),
+              side: BorderSide(color: BsColors.danger),
             ),
             onPressed: () => _showResetDialog(context, ref),
             label: const Text('Vider l\'historique des ventes'),
@@ -970,7 +970,7 @@ class _AppUpdateSectionState extends ConsumerState<_AppUpdateSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.system_update_alt, size: 18, color: BsColors.sky),
+            Icon(Icons.system_update_alt, size: 18, color: BsColors.sky),
             const SizedBox(width: 8),
             Text('Version de l\'application',
                 style: BsType.heading(16, w: FontWeight.w600)),
@@ -1159,8 +1159,7 @@ class _HorlogeSectionState extends State<_HorlogeSection> {
               ),
               child:
                   Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.schedule_outlined,
-                    size: 18, color: BsColors.danger),
+                Icon(Icons.schedule_outlined, size: 18, color: BsColors.danger),
                 const SizedBox(width: BsSpace.sm),
                 Expanded(
                   child: Text(alerte,

@@ -65,7 +65,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final asyncUsers = ref.watch(usersStreamProvider);
 
     return Scaffold(
-      backgroundColor: BsColors.ink,
+      backgroundColor: BsColors.rail,
       body: Row(
         children: [
           Expanded(
@@ -73,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Container(color: BsColors.ink),
+                Container(color: BsColors.rail),
                 const _LogoWatermark(),
                 Padding(
                   padding: const EdgeInsets.all(48),
@@ -85,7 +85,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         Container(
                           width: 12,
                           height: 12,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                               color: BsColors.sunrise, shape: BoxShape.circle),
                         ),
                         const SizedBox(width: 12),
@@ -191,7 +191,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       BorderRadius.circular(BsRadius.sm),
                                 ),
                                 child: Row(children: [
-                                  const Icon(Icons.cloud_off,
+                                  Icon(Icons.cloud_off,
                                       size: 14, color: BsColors.sunrise),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -221,7 +221,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                           .withValues(alpha: 0.3)),
                                 ),
                                 child: Row(children: [
-                                  const Icon(Icons.error_outline,
+                                  Icon(Icons.error_outline,
                                       size: 14, color: BsColors.danger),
                                   const SizedBox(width: 8),
                                   Expanded(
@@ -365,7 +365,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
 
         return Dialog(
-          backgroundColor: BsColors.ink,
+          backgroundColor: BsColors.rail,
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(BsRadius.md)),
           child: ConstrainedBox(
@@ -377,7 +377,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Row(children: [
-                    const Icon(Icons.shield_outlined,
+                    Icon(Icons.shield_outlined,
                         size: 18, color: BsColors.sunrise),
                     const SizedBox(width: 8),
                     Text('ACCÈS TECHNIQUE',
@@ -447,7 +447,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           backgroundColor: BsColors.sunrise,
                           foregroundColor: BsColors.ink),
                       label: busy
-                          ? const SizedBox(
+                          ? SizedBox(
                               width: 16,
                               height: 16,
                               child: CircularProgressIndicator(
@@ -657,7 +657,7 @@ class _UserDropdownState extends State<_UserDropdown> {
             hintStyle: BsType.body(12, color: BsColors.slateSoft),
             isDense: true,
             filled: true,
-            fillColor: Colors.white,
+            fillColor: BsColors.paper,
           ),
         ),
         const SizedBox(height: 8),
@@ -665,7 +665,7 @@ class _UserDropdownState extends State<_UserDropdown> {
           // Hauteur bornée + scroll → aucun compte ne peut être caché.
           constraints: const BoxConstraints(minHeight: 180, maxHeight: 320),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: BsColors.paper,
             border: Border.all(color: BsColors.line),
             borderRadius: BorderRadius.circular(BsRadius.sm),
           ),
@@ -696,9 +696,9 @@ class _UserDropdownState extends State<_UserDropdown> {
                             border: Border(
                               bottom: i == filtered.length - 1
                                   ? BorderSide.none
-                                  : const BorderSide(color: BsColors.line),
+                                  : BorderSide(color: BsColors.line),
                               left: chosen
-                                  ? const BorderSide(
+                                  ? BorderSide(
                                       color: BsColors.sunrise, width: 3)
                                   : BorderSide.none,
                             ),
@@ -749,7 +749,7 @@ class _UserDropdownState extends State<_UserDropdown> {
                               ),
                             if (chosen) ...[
                               const SizedBox(width: 6),
-                              const Icon(Icons.check_circle,
+                              Icon(Icons.check_circle,
                                   size: 16, color: BsColors.sunrise),
                             ],
                           ]),

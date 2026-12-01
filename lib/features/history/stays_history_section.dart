@@ -49,8 +49,7 @@ class StaysHistorySection extends ConsumerWidget {
                 padding: const EdgeInsets.symmetric(
                     horizontal: BsSpace.lg, vertical: BsSpace.md),
                 child: Row(children: [
-                  const Icon(Icons.hotel_outlined,
-                      size: 16, color: BsColors.sunrise),
+                  Icon(Icons.hotel_outlined, size: 16, color: BsColors.sunrise),
                   const SizedBox(width: 8),
                   Text('SÉJOURS FACTURÉS',
                       style: BsType.eyebrow(color: BsColors.sunrise)),
@@ -60,7 +59,7 @@ class StaysHistorySection extends ConsumerWidget {
                           w: FontWeight.w600, color: BsColors.slate)),
                 ]),
               ),
-              const Divider(height: 1, color: BsColors.line),
+              Divider(height: 1, color: BsColors.line),
             ],
           ),
           itemCount: stays.length,
@@ -88,9 +87,7 @@ class _StayRow extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 12),
       decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: BsColors.line)),
+        border: last ? null : Border(bottom: BorderSide(color: BsColors.line)),
       ),
       child: Row(children: [
         // Bloc gauche : date + numéro
@@ -156,7 +153,7 @@ class _StayRow extends ConsumerWidget {
               icon: const Icon(Icons.picture_as_pdf_outlined, size: 14),
               style: OutlinedButton.styleFrom(
                 foregroundColor: BsColors.sunrise,
-                side: const BorderSide(color: BsColors.sunrise),
+                side: BorderSide(color: BsColors.sunrise),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               ),

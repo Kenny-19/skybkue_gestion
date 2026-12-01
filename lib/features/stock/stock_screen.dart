@@ -114,7 +114,7 @@ class StockScreen extends ConsumerWidget {
   Widget _headerRow() => Container(
         padding:
             const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 14),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: BsColors.line)),
         ),
         child: Row(children: [
@@ -283,14 +283,14 @@ class StockScreen extends ConsumerWidget {
                                         Icon(c.icon,
                                             size: 14,
                                             color: c == cat
-                                                ? Colors.white
+                                                ? BsColors.onInk
                                                 : BsColors.ink),
                                         const SizedBox(width: 6),
                                         Text(c.label,
                                             style: BsType.body(12,
                                                 w: FontWeight.w700,
                                                 color: c == cat
-                                                    ? Colors.white
+                                                    ? BsColors.onInk
                                                     : BsColors.ink)),
                                       ]),
                                 ),
@@ -389,7 +389,7 @@ class StockScreen extends ConsumerWidget {
                               .deactivate(existing.id);
                           if (context.mounted) Navigator.of(context).pop();
                         },
-                        icon: const Icon(Icons.delete_outline,
+                        icon: Icon(Icons.delete_outline,
                             size: 16, color: BsColors.danger),
                         label: Text('Supprimer',
                             style: BsType.body(12,
@@ -748,9 +748,7 @@ class _Row extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 12),
       decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: BsColors.line)),
+        border: last ? null : Border(bottom: BorderSide(color: BsColors.line)),
       ),
       child: Row(children: [
         ArticleThumb(
@@ -841,7 +839,7 @@ class _Row extends StatelessWidget {
                   icon: const Icon(Icons.forward_to_inbox, size: 14),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: BsColors.sunrise,
-                    side: const BorderSide(color: BsColors.sunrise),
+                    side: BorderSide(color: BsColors.sunrise),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
                     minimumSize: const Size(0, BsControl.compact),
@@ -873,8 +871,7 @@ class _EmptyState extends StatelessWidget {
         borderRadius: BorderRadius.circular(BsRadius.md),
       ),
       child: Column(children: [
-        const Icon(Icons.inventory_2_outlined,
-            size: 40, color: BsColors.slateSoft),
+        Icon(Icons.inventory_2_outlined, size: 40, color: BsColors.slateSoft),
         const SizedBox(height: 12),
         Text('Aucun produit', style: BsType.body(14, w: FontWeight.w600)),
         const SizedBox(height: 4),

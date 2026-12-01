@@ -32,7 +32,7 @@ class SaleDetailSheet extends StatelessWidget {
     return Material(
       color: BsColors.paper,
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(left: BorderSide(color: BsColors.line)),
         ),
         child: Column(
@@ -235,7 +235,7 @@ class SaleDetailSheet extends StatelessWidget {
   Widget _actions() {
     return Container(
       padding: const EdgeInsets.all(BsSpace.lg),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: BsColors.line)),
       ),
       child: Column(children: [
@@ -268,7 +268,7 @@ class SaleDetailSheet extends StatelessWidget {
               onPressed: onDelete,
               style: OutlinedButton.styleFrom(
                 foregroundColor: BsColors.danger,
-                side: const BorderSide(color: BsColors.danger),
+                side: BorderSide(color: BsColors.danger),
               ),
               label: const Text('Supprimer la facture'),
             ),
@@ -288,9 +288,7 @@ class _LineRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: BsColors.line)),
+        border: last ? null : Border(bottom: BorderSide(color: BsColors.line)),
       ),
       child: Row(children: [
         Expanded(
@@ -312,7 +310,7 @@ class _LineRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
           ),
           child: Text('×${line.qty}',
-              style: BsType.mono(11, w: FontWeight.w700, color: Colors.white)),
+              style: BsType.mono(11, w: FontWeight.w700, color: BsColors.onInk)),
         ),
         const SizedBox(width: 12),
         SizedBox(

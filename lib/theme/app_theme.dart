@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
-ThemeData buildBlueSkyTheme() => _build(Brightness.light);
-ThemeData buildBlueSkyThemeDark() => _build(Brightness.dark);
+/// Le thème Material de la palette ACTIVE (cf. BsColors.palette).
+ThemeData buildBlueSkyTheme() =>
+    _build(BsColors.palette.dark ? Brightness.dark : Brightness.light);
 
 ThemeData _build(Brightness brightness) {
   final dark = brightness == Brightness.dark;
@@ -67,7 +68,7 @@ ThemeData _build(Brightness brightness) {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(BsRadius.sm),
-        borderSide: const BorderSide(color: BsColors.sky, width: 1.5),
+        borderSide: BorderSide(color: BsColors.sky, width: 1.5),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(

@@ -157,12 +157,9 @@ class DashboardScreen extends ConsumerWidget {
                                               Container(
                                                   width: 6,
                                                   height: 6,
-                                                  decoration:
-                                                      const BoxDecoration(
-                                                          color:
-                                                              BsColors.danger,
-                                                          shape:
-                                                              BoxShape.circle)),
+                                                  decoration: BoxDecoration(
+                                                      color: BsColors.danger,
+                                                      shape: BoxShape.circle)),
                                               const SizedBox(width: 10),
                                               Expanded(
                                                   child: Text(s.name,
@@ -229,7 +226,7 @@ class _DebtsCard extends StatelessWidget {
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Row(children: [
-                const Icon(Icons.check_circle_outline,
+                Icon(Icons.check_circle_outline,
                     size: 16, color: BsColors.success),
                 const SizedBox(width: 8),
                 Text('Tout est réglé.',
@@ -242,7 +239,7 @@ class _DebtsCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     child: Row(children: [
-                      const Icon(Icons.account_balance_wallet_outlined,
+                      Icon(Icons.account_balance_wallet_outlined,
                           size: 14, color: BsColors.sunrise),
                       const SizedBox(width: 10),
                       Expanded(
@@ -396,7 +393,7 @@ class _WeekChart extends StatelessWidget {
           show: true,
           drawVerticalLine: false,
           getDrawingHorizontalLine: (_) =>
-              const FlLine(color: BsColors.line, strokeWidth: 1),
+              FlLine(color: BsColors.line, strokeWidth: 1),
         ),
         borderData: FlBorderData(show: false),
         titlesData: FlTitlesData(
@@ -505,7 +502,7 @@ class _RoomsGauge extends StatelessWidget {
                   value: pct,
                   strokeWidth: 12,
                   backgroundColor: BsColors.papyrus,
-                  valueColor: const AlwaysStoppedAnimation(BsColors.sunrise),
+                  valueColor: AlwaysStoppedAnimation(BsColors.sunrise),
                 ),
               ),
               Column(

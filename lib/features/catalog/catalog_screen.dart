@@ -173,8 +173,7 @@ class _Empty extends StatelessWidget {
         borderRadius: BorderRadius.circular(BsRadius.md),
       ),
       child: Column(children: [
-        const Icon(Icons.menu_book_outlined,
-            size: 40, color: BsColors.slateSoft),
+        Icon(Icons.menu_book_outlined, size: 40, color: BsColors.slateSoft),
         const SizedBox(height: 12),
         Text('Le menu est vide', style: BsType.body(14, w: FontWeight.w600)),
         const SizedBox(height: 4),

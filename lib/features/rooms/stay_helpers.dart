@@ -118,8 +118,7 @@ class _ClientLookupFieldState extends ConsumerState<ClientLookupField> {
                   Border.all(color: BsColors.success.withValues(alpha: 0.3)),
             ),
             child: Row(children: [
-              const Icon(Icons.verified_user,
-                  size: 14, color: BsColors.success),
+              Icon(Icons.verified_user, size: 14, color: BsColors.success),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -269,7 +268,7 @@ class _PayerPickerSectionState extends ConsumerState<PayerPickerSection> {
                 border: Border.all(color: BsColors.sky.withValues(alpha: 0.3)),
               ),
               child: Row(children: [
-                const Icon(Icons.check_circle, size: 14, color: BsColors.sky),
+                Icon(Icons.check_circle, size: 14, color: BsColors.sky),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(

@@ -144,7 +144,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                         borderRadius: BorderRadius.circular(BsRadius.md),
                       ),
                       child: Column(children: [
-                        const Icon(Icons.receipt_long_outlined,
+                        Icon(Icons.receipt_long_outlined,
                             size: 40, color: BsColors.slateSoft),
                         const SizedBox(height: 12),
                         Text('Aucune vente enregistrée',
@@ -473,7 +473,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           child: Text(label,
               style: BsType.body(12,
                   w: FontWeight.w700,
-                  color: selected ? Colors.white : BsColors.ink)),
+                  color: selected ? BsColors.onInk : BsColors.ink)),
         ),
       );
 
@@ -508,7 +508,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward, size: 16, color: BsColors.slate),
+            Icon(Icons.arrow_forward, size: 16, color: BsColors.slate),
           ]),
         ),
       );
@@ -600,7 +600,7 @@ class _SaleRowState extends State<_SaleRow> {
                     : Colors.transparent),
             border: widget.last
                 ? null
-                : const Border(bottom: BorderSide(color: BsColors.line)),
+                : Border(bottom: BorderSide(color: BsColors.line)),
           ),
           child: Row(children: [
             SizedBox(

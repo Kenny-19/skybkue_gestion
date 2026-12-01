@@ -100,7 +100,7 @@ class UsersScreen extends ConsumerWidget {
                                       BsColors.danger.withValues(alpha: 0.3)),
                             ),
                             child: Row(children: [
-                              const Icon(Icons.cloud_off,
+                              Icon(Icons.cloud_off,
                                   size: 18, color: BsColors.danger),
                               const SizedBox(width: 10),
                               Expanded(
@@ -382,7 +382,7 @@ class UsersScreen extends ConsumerWidget {
   Widget _headerRow() => Container(
         padding:
             const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 14),
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: BsColors.line)),
         ),
         child: Row(children: [
@@ -624,9 +624,7 @@ class _UserRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: BsSpace.lg, vertical: 14),
       decoration: BoxDecoration(
-        border: last
-            ? null
-            : const Border(bottom: BorderSide(color: BsColors.line)),
+        border: last ? null : Border(bottom: BorderSide(color: BsColors.line)),
       ),
       child: Row(children: [
         Expanded(

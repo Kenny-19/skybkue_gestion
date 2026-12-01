@@ -88,7 +88,7 @@ class _BandeauHorsLigneState extends State<BandeauHorsLigne> {
         padding: const EdgeInsets.symmetric(
             horizontal: BsSpace.xl, vertical: BsSpace.sm),
         child: Row(children: [
-          const Icon(Icons.cloud_off, size: 18, color: BsColors.ink),
+          Icon(Icons.cloud_off, size: 18, color: BsColors.ink),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

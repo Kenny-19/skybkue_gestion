@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/app_version.dart';
 import '../../core/auth.dart';
 import '../../core/user_ui.dart';
 import '../../data/database.dart';
@@ -60,10 +62,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  /// Accès super admin : Ctrl + Maj + A sur l'écran de connexion.
+  ///
+  /// Avant, un simple clic sur la mention « © Skyblue Guest House » (qui
+  /// changeait de couleur au survol) ouvrait la passphrase : n'importe qui
+  /// pouvait tomber dessus. Un raccourci ne laisse rien de visible.
+  static const raccourciSuperAdmin =
+      SingleActivator(LogicalKeyboardKey.keyA, control: true, shift: true);
+
+  /// Un seul dialogue à la fois, même si le raccourci est répété.
+  bool _dialogueAdminOuvert = false;
+
+  Future<void> _ouvrirSuperAdmin() async {
+    if (_dialogueAdminOuvert) return;
+    _dialogueAdminOuvert = true;
+    try {
+      await _showAdminDialog(context);
+    } finally {
+      _dialogueAdminOuvert = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final asyncUsers = ref.watch(usersStreamProvider);
 
+    return CallbackShortcuts(
+      bindings: {raccourciSuperAdmin: _ouvrirSuperAdmin},
+      // Le focus doit être DANS l'écran pour que le raccourci soit
+      // entendu, y compris avant d'avoir cliqué où que ce soit.
+      child: Focus(
+        autofocus: true,
+        child: _ecran(context, asyncUsers),
+      ),
+    );
+  }
+
+  Widget _ecran(BuildContext context, AsyncValue<List<User>> asyncUsers) {
     return Scaffold(
       backgroundColor: BsColors.rail,
       body: Row(
@@ -112,9 +147,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               width: 80, height: 3, color: BsColors.sunrise),
                         ],
                       ),
-                      _AdminSecretTrigger(
-                        onTap: () => _showAdminDialog(context),
-                      ),
+                      // Simple mention : l'accès super admin passe par
+                      // le clavier (cf. raccourciSuperAdmin). La version
+                      // est celle du build (APP_VERSION, posée par
+                      // release.ps1) : plus de « v0.1 » écrit en dur.
+                      Text('© Skyblue Guest House — v$kAppVersion',
+                          style: BsType.body(11, color: BsColors.slateSoft)),
                     ],
                   ),
                 ),
@@ -295,7 +333,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   /// - Match sur n'importe quel compte super admin local actif
   /// - Rate-limit : 3 échecs = 60 s de blocage, puis 5 min au-delà
   /// - Aucune trace du login super admin dans l'UI publique
-  void _showAdminDialog(BuildContext ctx) {
+  /// - Ouvert par Ctrl + Maj + A ([raccourciSuperAdmin])
+  Future<void> _showAdminDialog(BuildContext ctx) {
     final phrase = TextEditingController();
     bool busy = false;
     bool obscured = true;
@@ -303,7 +342,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     int lockLeft = 0;
     Timer? lockTicker;
 
-    showDialog(
+    return showDialog<void>(
       context: ctx,
       builder: (_) => StatefulBuilder(builder: (context, setSt) {
         void startLockTicker() {
@@ -440,21 +479,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           style: BsType.body(12, color: BsColors.slateSoft)),
                     ),
                     const Spacer(),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.key, size: 16),
-                      onPressed: (busy || lockLeft > 0) ? null : submit,
-                      style: FilledButton.styleFrom(
-                          backgroundColor: BsColors.sunrise,
-                          foregroundColor: BsColors.ink),
-                      label: busy
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: BsColors.ink))
-                          : Text(lockLeft > 0
-                              ? 'Bloqué (${lockLeft}s)'
-                              : 'Déverrouiller'),
+                    // Flexible : le bouton se resserre au lieu de déborder
+                    // (« Bloqué (300s) » est plus long que « Déverrouiller »).
+                    Flexible(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.key, size: 16),
+                        onPressed: (busy || lockLeft > 0) ? null : submit,
+                        // Texte foncé fixe sur l'orange : `ink` devient
+                        // clair dans les thèmes sombres.
+                        style: FilledButton.styleFrom(
+                            backgroundColor: BsColors.sunrise,
+                            foregroundColor: BsPalette.clair.ink),
+                        label: busy
+                            ? SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: BsPalette.clair.ink))
+                            : Text(
+                                lockLeft > 0
+                                    ? 'Bloqué (${lockLeft}s)'
+                                    : 'Déverrouiller',
+                                overflow: TextOverflow.ellipsis),
+                      ),
                     ),
                   ]),
                 ],
@@ -504,36 +551,6 @@ class _LogoWatermark extends StatelessWidget {
         ),
       );
     });
-  }
-}
-
-/// Ligne discrète "© Skyblue Guest House — v0.1" en bas à gauche, cliquable pour
-/// ouvrir la connexion super admin.
-class _AdminSecretTrigger extends StatefulWidget {
-  final VoidCallback onTap;
-  const _AdminSecretTrigger({required this.onTap});
-  @override
-  State<_AdminSecretTrigger> createState() => _AdminSecretTriggerState();
-}
-
-class _AdminSecretTriggerState extends State<_AdminSecretTrigger> {
-  bool _hover = false;
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 150),
-          style: BsType.body(11,
-              color: _hover ? BsColors.sunrise : BsColors.slateSoft),
-          child: const Text('© Skyblue Guest House — v0.1'),
-        ),
-      ),
-    );
   }
 }
 

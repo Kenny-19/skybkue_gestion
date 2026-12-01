@@ -127,7 +127,11 @@ class AccountsService {
     }
   }
 
-  static bool get isAvailable => _client != null;
+  static bool get isAvailable => verifierPourTests != null || _client != null;
+
+  /// Pour les tests : remplace l'appel au serveur de [verifyLogin].
+  static Future<RemoteLoginResult> Function(String login, String password)?
+      verifierPourTests;
 
   // ── Connexion ────────────────────────────────────────────────────────
 
@@ -137,6 +141,8 @@ class AccountsService {
   /// l'appelant décide alors de tenter le chemin hors-ligne.
   static Future<RemoteLoginResult> verifyLogin(
       String login, String password) async {
+    final f = verifierPourTests;
+    if (f != null) return f(login, password);
     // La connexion qui ouvre aussi une session serveur ; à défaut (script
     // sql/2026_11_en_ligne_d_abord.sql pas encore passé), l'ancienne.
     Map<String, dynamic> res;

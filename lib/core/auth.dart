@@ -395,6 +395,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
             _superAdminFails = 0;
             _superAdminBlockedUntil = null;
             _sessionPassword = passphrase;
+            await SessionServeur.ouvrir(_db, user.login, res.session);
             state = AuthState(user);
             return const SuperAdminAttempt(LoginResult.ok);
           }
@@ -424,6 +425,25 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _superAdminFails = 0;
     _superAdminBlockedUntil = null;
     _sessionPassword = passphrase;
+    // La passphrase a été reconnue SUR CE POSTE. Il faut aussi une session
+    // SERVEUR : depuis la 0.0.35, la gestion du stock, les chambres et les
+    // réservations la présentent à chaque opération. Sans elle, le super
+    // admin connecté par passphrase se voyait refuser le stock (« Ta session
+    // serveur n'est pas ouverte sur ce poste », 1er décembre 2026).
+    //
+    // Hors ligne, ou serveur muet : la connexion locale reste valable, et
+    // la session gardée pour ce compte est reprise (cf. le listener).
+    if (AccountsService.isAvailable) {
+      try {
+        final res =
+            await AccountsService.verifyLogin(matched.login, passphrase);
+        if (res.status == RemoteLoginStatus.ok) {
+          await SessionServeur.ouvrir(_db, matched.login, res.session);
+        }
+      } catch (_) {
+        // Pas de réseau : on garde la connexion locale.
+      }
+    }
     await (_db.update(_db.users)..where((u) => u.id.equals(matched!.id)))
         .write(UsersCompanion(lastLogin: Value(Horloge.maintenant())));
     final refreshed = await (_db.select(_db.users)

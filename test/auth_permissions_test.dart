@@ -1,5 +1,6 @@
 import 'package:bcrypt/bcrypt.dart';
 import 'package:blue_sky/core/auth.dart';
+import 'package:blue_sky/core/session_serveur.dart';
 import 'package:blue_sky/data/database.dart';
 import 'package:blue_sky/data/repos.dart';
 import 'package:blue_sky/data/schema.dart';
@@ -366,6 +367,50 @@ void main() {
       expect(res.result, LoginResult.ok,
           reason: 'le compte cassé ne doit pas masquer le compte valide');
       expect(auth.state.user?.login, 'patron');
+    });
+
+    // 1er décembre 2026 : connecté par passphrase, le super admin se
+    // voyait refuser le stock — « Ta session serveur n'est pas ouverte
+    // sur ce poste ». La passphrase était vérifiée en local seulement.
+    group('session serveur', () {
+      Future<void> patron() => db.into(db.users).insert(UsersCompanion.insert(
+            fullName: 'Kenny',
+            login: 'kenny',
+            passwordHash: BCrypt.hashpw('passe-secrete', BCrypt.gensalt()),
+            role: DbUserRole.superAdmin,
+          ));
+      tearDown(() {
+        AccountsService.verifierPourTests = null;
+        SessionServeur.quitter();
+      });
+
+      test('en ligne : la passphrase ouvre AUSSI la session serveur', () async {
+        await patron();
+        AccountsService.verifierPourTests =
+            (login, mdp) async => RemoteLoginResult(RemoteLoginStatus.ok,
+                account: RemoteAccount.fromJson({
+                  'id': 1,
+                  'login': login,
+                  'full_name': 'Kenny',
+                  'role': 0,
+                  'active': true,
+                }),
+                session: 'jeton-serveur');
+        final res = await auth.loginSuperAdminByPassphrase('passe-secrete');
+        expect(res.result, LoginResult.ok);
+        expect(SessionServeur.jeton, 'jeton-serveur',
+            reason: 'sans elle, le stock est refusé');
+      });
+
+      test('hors ligne : la connexion locale reste possible', () async {
+        await patron();
+        AccountsService.verifierPourTests = (login, mdp) async =>
+            throw const AccountException(
+                AccountErrorKind.offline, 'pas de réseau');
+        final res = await auth.loginSuperAdminByPassphrase('passe-secrete');
+        expect(res.result, LoginResult.ok);
+        expect(auth.state.user?.login, 'kenny');
+      });
     });
   });
 

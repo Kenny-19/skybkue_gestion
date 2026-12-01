@@ -154,11 +154,19 @@ void main() {
     // Le stock se gère EN LIGNE : ces tests simulent un serveur joignable.
     late ArticlesRepo enLigne;
     final recus = <int>[];
+    final comptes = <int>[];
     setUp(() {
       recus.clear();
+      comptes.clear();
       enLigne = ArticlesRepo(db,
           stock: StockService(db,
               envoyer: (m, uid) async => recus.add(m.delta),
+              // Le serveur reçoit la quantité COMPTÉE et calcule l'écart
+              // contre la sienne (ici 18, comme le poste).
+              fixer: (op, uid, quantite, raison) async {
+                comptes.add(quantite);
+                return {'stock_qty': quantite, 'delta': quantite - 18};
+              },
               pousserArticle: (_) async {}));
     });
 
@@ -202,8 +210,11 @@ void main() {
         stockQty: 24,
         threshold: coca.threshold,
       );
-      expect(recus, [6]);
+      // La quantité comptée part telle quelle ; l'écart vient du serveur.
+      expect(comptes, [24]);
+      expect(recus, isEmpty);
       expect((await byName('Coca Cola 33cl')).stockQty, 24);
+      expect((await db.select(db.stockMoves).getSingle()).delta, 6);
     });
 
     test('fiche enregistrée sans toucher au stock : la vente reste', () async {

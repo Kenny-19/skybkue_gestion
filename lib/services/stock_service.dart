@@ -48,8 +48,27 @@ class StockRefus implements Exception {
   String toString() => message;
 }
 
-/// Envoi d'un mouvement au serveur (remplaçable dans les tests).
-typedef EnvoiMouvement = Future<void> Function(StockMove m, String articleUid);
+/// Correction refusée : des ventes de cet article n'ont pas encore
+/// atteint le serveur. La quantité comptée les inclut déjà (les bouteilles
+/// sont sorties) ; les envoyer APRÈS la correction les compterait deux fois.
+class StockEnAttente implements Exception {
+  const StockEnAttente();
+  @override
+  String toString() =>
+      "Des ventes de cet article n'ont pas encore atteint le serveur. "
+      "Réessaie dans un instant, quand la connexion les aura envoyées. "
+      "Rien n'a été changé.";
+}
+
+/// Envoi d'un mouvement au serveur (remplaçable dans les tests). Peut
+/// rendre la réponse du serveur ({stock_qty, …}).
+typedef EnvoiMouvement = Future<dynamic> Function(
+    StockMove m, String articleUid);
+
+/// Envoi d'une quantité COMPTÉE au serveur (remplaçable dans les tests).
+/// Rend la réponse du serveur : {status, stock_qty, delta}.
+typedef FixerQuantite = Future<dynamic> Function(
+    String opId, String articleUid, int quantite, String reason);
 
 /// Envoi d'une fiche article au serveur, en levant si ça échoue.
 typedef PousserArticle = Future<void> Function(int articleId);
@@ -59,13 +78,78 @@ class StockService {
   /// un test qui travaille sur une base en mémoire verrait ses
   /// mouvements partir dans la vraie base du poste.
   StockService(this._db,
-      {EnvoiMouvement? envoyer, PousserArticle? pousserArticle})
+      {EnvoiMouvement? envoyer,
+      PousserArticle? pousserArticle,
+      FixerQuantite? fixer})
       : _envoyerTest = envoyer,
-        _pousserArticleTest = pousserArticle;
+        _pousserArticleTest = pousserArticle,
+        _fixerTest = fixer;
 
   /// Pour les tests : remplacent l'appel au serveur.
   final EnvoiMouvement? _envoyerTest;
   final PousserArticle? _pousserArticleTest;
+  final FixerQuantite? _fixerTest;
+
+  /// Les modifications de gestion d'un MÊME article passent une par une.
+  ///
+  /// Le 24 novembre, 22 appuis rapides sur « − » partaient en même temps :
+  /// chacun lisait la même quantité locale et écrivait la sienne, si bien
+  /// que le poste affichait 0 quand le serveur était à −14. Statique : le
+  /// dépôt crée un StockService à chaque appel.
+  static final Map<int, Future<void>> _fileParArticle = {};
+
+  static Future<T> _unParUn<T>(int articleId, Future<T> Function() f) {
+    final precedent = _fileParArticle[articleId] ?? Future<void>.value();
+    final suivant = precedent.catchError((_) {}).then((_) => f());
+    final fin = suivant.then<void>((_) {}, onError: (_) {});
+    _fileParArticle[articleId] = fin;
+    fin.whenComplete(() {
+      if (identical(_fileParArticle[articleId], fin)) {
+        _fileParArticle.remove(articleId);
+      }
+    });
+    return suivant;
+  }
+
+  /// La quantité rendue par le serveur, s'il en a rendu une.
+  static int? _qteServeur(dynamic reponse) {
+    if (reponse is Map && reponse['stock_qty'] is num) {
+      return (reponse['stock_qty'] as num).toInt();
+    }
+    return null;
+  }
+
+  /// Somme des mouvements de cet article pas encore envoyés.
+  Future<int> _enAttentePour(int articleId) async {
+    final q = _db.selectOnly(_db.stockMoves)
+      ..addColumns([_db.stockMoves.delta.sum()])
+      ..where(_db.stockMoves.sentAt.isNull() &
+          _db.stockMoves.articleId.equals(articleId));
+    final r = await q.getSingle();
+    return r.read(_db.stockMoves.delta.sum()) ?? 0;
+  }
+
+  /// Traduit une erreur d'envoi de gestion en message pour l'écran.
+  Future<Never> _echec(Object e) async {
+    if (e is StockRefus || e is StockEnAttente) throw e;
+    final t = e.toString();
+    if (t.contains('SESSION_INVALIDE')) {
+      await SessionServeur.oublier(_db);
+      throw StockRefus.sessionAbsente();
+    }
+    if (t.contains('DROITS_INSUFFISANTS')) throw StockRefus.droits();
+    if (t.contains('STOCK_NEGATIF')) {
+      final m = RegExp(r'il en reste (-?\d+)').firstMatch(t);
+      throw StockRefus(m == null
+          ? "Le stock ne peut pas passer sous zéro. Rien n'a été changé."
+          : "Il n'en reste que ${m.group(1)} sur le serveur : le stock ne "
+              "peut pas passer sous zéro. Rien n'a été changé.");
+    }
+    if (_ressembleAUneCoupure(e) || e is StateError) {
+      throw const StockHorsLigne();
+    }
+    throw e;
+  }
 
   /// Instance de l'application. Les tests construisent la leur.
   static StockService get instance =>
@@ -151,8 +235,19 @@ class StockService {
     required int articleId,
     required int delta,
     required String reason,
+  }) {
+    if (delta == 0) return Future.value();
+    return _unParUn(
+        articleId,
+        () => _ajusterEnLigne(
+            articleId: articleId, delta: delta, reason: reason));
+  }
+
+  Future<void> _ajusterEnLigne({
+    required int articleId,
+    required int delta,
+    required String reason,
   }) async {
-    if (delta == 0) return;
     final envoyer = _envoyerTest ?? _gestionServeur();
     if (envoyer == null) throw const StockHorsLigne();
     final article = await (_db.select(_db.articles)
@@ -173,35 +268,36 @@ class StockService {
       attempts: 0,
       lastError: null,
     );
+    dynamic reponse;
     try {
       try {
-        await envoyer(mouvement, uid);
+        reponse = await envoyer(mouvement, uid);
       } catch (e) {
         if (!e.toString().contains('ARTICLE_INCONNU')) rethrow;
         // Produit encore inconnu du serveur (tout juste créé) : sa fiche
         // d'abord, puis le mouvement.
         await (_pousserArticleTest ??
             MirrorService.pushArticleOrThrow)(articleId);
-        await envoyer(mouvement, uid);
+        reponse = await envoyer(mouvement, uid);
       }
     } catch (e) {
-      if (e is StockRefus) rethrow;
-      final t = e.toString();
-      if (t.contains('SESSION_INVALIDE')) {
-        await SessionServeur.oublier(_db);
-        throw StockRefus.sessionAbsente();
-      }
-      if (t.contains('DROITS_INSUFFISANTS')) throw StockRefus.droits();
-      if (_ressembleAUneCoupure(e) || e is StateError) {
-        throw const StockHorsLigne();
-      }
-      rethrow;
+      await _echec(e);
     }
     // Confirmé par le serveur : on l'applique ici, et on le garde au
-    // journal comme déjà envoyé.
+    // journal comme déjà envoyé. La quantité est celle que le SERVEUR
+    // annonce (plus nos ventes pas encore parties) : le poste ne peut plus
+    // dériver. Sans réponse chiffrée, on relit la quantité locale dans la
+    // transaction — jamais la valeur lue avant l'envoi.
+    final serveur = _qteServeur(reponse);
     await _db.transaction(() async {
+      final frais = await (_db.select(_db.articles)
+            ..where((a) => a.id.equals(articleId)))
+          .getSingle();
+      final qte = serveur != null
+          ? serveur + await _enAttentePour(articleId)
+          : frais.stockQty + delta;
       await (_db.update(_db.articles)..where((a) => a.id.equals(articleId)))
-          .write(ArticlesCompanion(stockQty: Value(article.stockQty + delta)));
+          .write(ArticlesCompanion(stockQty: Value(qte)));
       await _db.into(_db.stockMoves).insert(StockMovesCompanion.insert(
             opId: opId,
             articleId: articleId,
@@ -210,6 +306,80 @@ class StockService {
             occurredAt: Value(mouvement.occurredAt),
             sentAt: Value(Horloge.maintenant()),
           ));
+    });
+  }
+
+  /// Pose la quantité COMPTÉE (inventaire), en ligne uniquement.
+  ///
+  /// Le poste n'envoie plus d'écart calculé sur SA quantité : il envoie ce
+  /// qu'on a compté, et le serveur calcule l'écart contre la sienne. Un
+  /// poste en retard sur le serveur ne peut donc plus fausser le stock
+  /// (Sprite, 24 novembre : saisi 14, enregistré 0).
+  ///
+  /// LÈVE [StockHorsLigne] sans connexion, [StockEnAttente] si des ventes
+  /// de l'article n'ont pas encore atteint le serveur.
+  Future<void> corrigerEnLigne({
+    required int articleId,
+    required int quantite,
+    String reason = 'correction inventaire',
+  }) =>
+      _unParUn(articleId, () => _corrigerEnLigne(articleId, quantite, reason));
+
+  Future<void> _corrigerEnLigne(
+      int articleId, int quantite, String reason) async {
+    if (quantite < 0) {
+      throw const StockRefus(
+          "Une quantité comptée ne peut pas être négative. Rien n'a été "
+          'changé.');
+    }
+    final fixer = _fixerTest ?? _fixerServeur();
+    if (fixer == null) throw const StockHorsLigne();
+    final article = await (_db.select(_db.articles)
+          ..where((a) => a.id.equals(articleId)))
+        .getSingleOrNull();
+    if (article == null) {
+      throw StateError('Article $articleId introuvable sur ce poste');
+    }
+    // Les ventes déjà faites ici doivent arriver AVANT la correction.
+    await viderLaFile();
+    if (await _enAttentePour(articleId) != 0) throw const StockEnAttente();
+
+    final uid = article.uid ?? uidArticle(article.name);
+    final opId = _nouvelOpId();
+    final quand = Horloge.maintenant();
+    dynamic reponse;
+    try {
+      try {
+        reponse = await fixer(opId, uid, quantite, reason);
+      } catch (e) {
+        if (!e.toString().contains('ARTICLE_INCONNU')) rethrow;
+        await (_pousserArticleTest ??
+            MirrorService.pushArticleOrThrow)(articleId);
+        reponse = await fixer(opId, uid, quantite, reason);
+      }
+    } catch (e) {
+      await _echec(e);
+    }
+    final serveur = _qteServeur(reponse) ?? quantite;
+    await _db.transaction(() async {
+      final frais = await (_db.select(_db.articles)
+            ..where((a) => a.id.equals(articleId)))
+          .getSingle();
+      final ecart = reponse is Map && reponse['delta'] is num
+          ? (reponse['delta'] as num).toInt()
+          : serveur - frais.stockQty;
+      await (_db.update(_db.articles)..where((a) => a.id.equals(articleId)))
+          .write(ArticlesCompanion(stockQty: Value(serveur)));
+      if (ecart != 0) {
+        await _db.into(_db.stockMoves).insert(StockMovesCompanion.insert(
+              opId: opId,
+              articleId: articleId,
+              delta: ecart,
+              reason: Value(reason),
+              occurredAt: Value(quand),
+              sentAt: Value(Horloge.maintenant()),
+            ));
+      }
     });
   }
 
@@ -330,12 +500,30 @@ class StockService {
     return (m, uid) async {
       final jeton = SessionServeur.jeton;
       if (jeton == null) throw StockRefus.sessionAbsente();
-      await c.rpc('bs_stock_gerer', params: {
+      return await c.rpc('bs_stock_gerer', params: {
         'p_session': jeton,
         'p_op_id': m.opId,
         'p_article_uid': uid,
         'p_delta': m.delta,
         'p_reason': m.reason,
+        'p_poste': HeartbeatService.nomDuPoste,
+      }).timeout(const Duration(seconds: 8));
+    };
+  }
+
+  /// L'envoi d'une quantité comptée : le serveur calcule l'écart.
+  FixerQuantite? _fixerServeur() {
+    final c = _client;
+    if (c == null) return null;
+    return (opId, uid, quantite, reason) async {
+      final jeton = SessionServeur.jeton;
+      if (jeton == null) throw StockRefus.sessionAbsente();
+      return await c.rpc('bs_stock_fixer', params: {
+        'p_session': jeton,
+        'p_op_id': opId,
+        'p_article_uid': uid,
+        'p_quantite': quantite,
+        'p_reason': reason,
         'p_poste': HeartbeatService.nomDuPoste,
       }).timeout(const Duration(seconds: 8));
     };

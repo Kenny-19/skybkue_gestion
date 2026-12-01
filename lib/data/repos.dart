@@ -471,19 +471,18 @@ class ArticlesRepo {
     final avant = await (_db.select(_db.articles)
           ..where((a) => a.id.equals(id)))
         .getSingleOrNull();
-    // La quantité corrigée dans la fiche devient un MOUVEMENT (l'écart),
-    // appliqué EN LIGNE d'abord. Écrite en dur, elle restait sur ce poste :
-    // le serveur ne la voyait jamais, et la relecture suivante la remettait
-    // à l'ancienne valeur. Hors ligne, rien n'est modifié.
+    // La quantité saisie dans la fiche est une quantité COMPTÉE : elle part
+    // telle quelle au serveur, qui calcule l'écart contre SA quantité. Un
+    // écart calculé ici, contre la quantité du poste, était faux dès que le
+    // poste et le serveur différaient (Sprite, 24/11 : saisi 14, enregistré
+    // 0). Hors ligne, rien n'est modifié.
     //
     // [stockQty] null : la quantité n'a pas été touchée dans la fiche. Elle
     // n'est surtout pas renvoyée telle qu'affichée à l'ouverture : une
     // vente faite entre-temps serait « corrigée » et annulée.
     if (avant != null && stockQty != null && stockQty != avant.stockQty) {
-      await _stock.ajusterEnLigne(
-          articleId: id,
-          delta: stockQty - avant.stockQty,
-          reason: 'correction inventaire');
+      await _stock.corrigerEnLigne(
+          articleId: id, quantite: stockQty, reason: 'correction inventaire');
     }
     await (_db.update(_db.articles)..where((a) => a.id.equals(id))).write(
       ArticlesCompanion(

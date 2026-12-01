@@ -13,7 +13,8 @@
 // v2 — refonte de l'interface (15 sept. 2026).
 // v3 — passe de soin : couleurs unifiées, emoji retirés, chiffres
 //      alignés (16 sept. 2026).
-const CACHE = 'skyblue-v7';
+// v8 — carte Vigilance, dettes de toutes périodes (1er déc. 2026).
+const CACHE = 'skyblue-v8';
 const CORE = [
   './',
   './index.html',

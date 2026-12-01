@@ -330,6 +330,22 @@
         <p id="daily-summary" class="text-base sm:text-lg leading-relaxed">…</p>
       </div>
 
+      <!-- Vigilance : les chiffres du site sont-ils COMPLETS ? Postes
+           silencieux, factures d'hôtel absentes, contrôle du stock.
+           Écrite par renderVigilance() ; masquée si le serveur n'a pas
+           encore la fonction (sql/2026_12_tableau_vigilance.sql). -->
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 mt-4">
+        <section id="vigilance-card" class="hidden card">
+          <div class="section-head">
+            <div>
+              <p class="eyebrow" id="vigilance-eyebrow">Vigilance</p>
+              <h3 class="section-title mt-1" id="vigilance-title">—</h3>
+            </div>
+          </div>
+          <ul id="vigilance-body" class="space-y-2"></ul>
+        </section>
+      </div>
+
       <!-- 1. Les chiffres de la période -->
       <div class="max-w-6xl mx-auto px-4 sm:px-6 mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" id="kpi-grid">
         <!-- Injecté par app.js -->

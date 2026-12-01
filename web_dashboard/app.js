@@ -183,9 +183,31 @@ function showDashboard(user) {
   updateTodayLabel();
   refreshDashboard();
   if (cfg.refreshMs > 0) {
-    refreshTimer = setInterval(refreshDashboard, cfg.refreshMs);
+    refreshTimer = setInterval(rafraichirSiUtile, cfg.refreshMs);
   }
 }
+
+let _dernierRafraichissement = 0;
+
+/// Le rafraîchissement automatique, seulement quand il sert : page
+/// visible, et pour les longues périodes (qui changent peu et pèsent
+/// lourd sur un forfait mobile), toutes les 5 minutes au plus. Avant,
+/// « Tout » retéléchargeait l'historique complet toutes les 30 secondes,
+/// même téléphone en poche.
+function rafraichirSiUtile() {
+  if (document.hidden) return;
+  if (currentPeriodDays > 0 &&
+      Date.now() - _dernierRafraichissement < 5 * 60000) return;
+  refreshDashboard();
+}
+
+// Retour sur la page après un moment : données fraîches tout de suite.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && currentUser &&
+      Date.now() - _dernierRafraichissement > (cfg.refreshMs || 30000)) {
+    refreshDashboard();
+  }
+});
 
 /// "Bonjour", "Bon après-midi" ou "Bonsoir" selon l'heure locale.
 function _greetingLabel() {
@@ -445,7 +467,33 @@ function caHotel(stays) {
     (acc, s) => acc + ((s.subtotal_cents || 0) - (s.remise_cents || 0)), 0);
 }
 
-function computeKpis({ sales, lines }) {
+/// Les ventes à crédit non soldées, TOUTES périodes confondues.
+///
+/// Avant, « Reste à encaisser » ne comptait que les dettes de la période
+/// affichée : sur « Aujourd'hui » (la vue d'ouverture), le site annonçait
+/// presque rien alors que 225 ventes restaient dues le 1er décembre 2026,
+/// dont 96 de plus d'un mois. Une dette ne disparaît pas parce qu'on
+/// regarde une autre période.
+async function fetchDettes() {
+  const ventes = await toutesLesPages(() => supa
+      .from('mirror_sales')
+      .select('id, sold_at, on_credit, settled_at, paid_cents')
+      .eq('on_credit', true)
+      .is('settled_at', null)
+      .order('id'));
+  if (ventes.error) throw new Error(ventes.error.message);
+  const lignes = await toutesLesPagesParIds(
+      (ventes.data || []).map((v) => v.id),
+      (paquet) => supa
+          .from('mirror_sale_lines')
+          .select('sale_id, qty, unit_price_cents')
+          .in('sale_id', paquet)
+          .order('id'));
+  if (lignes.error) throw new Error(lignes.error.message);
+  return { ventes: ventes.data || [], lignes: lignes.data || [] };
+}
+
+function computeKpis({ sales, lines, dettes }) {
   const totalCents = sales.reduce((acc, s) => {
     const sLines = lines.filter((l) => l.sale_id === s.id);
     return acc + sLines.reduce((a, l) => a + l.qty * l.unit_price_cents, 0);
@@ -462,10 +510,14 @@ function computeKpis({ sales, lines }) {
   //
   // Une vente dont les acomptes couvrent tout mais que le poste n'a pas
   // encore marquée soldée ne compte plus : reste = 0.
-  const openCredits = sales
+  // Les dettes de TOUTES les périodes quand on les a (cf. fetchDettes) ;
+  // sinon, celles de la période (calcul de la période précédente).
+  const ventesDues = dettes ? dettes.ventes : sales;
+  const lignesDues = dettes ? dettes.lignes : lines;
+  const openCredits = ventesDues
     .filter((s) => s.on_credit && !s.settled_at)
     .map((s) => {
-      const sLines = lines.filter((l) => l.sale_id === s.id);
+      const sLines = lignesDues.filter((l) => l.sale_id === s.id);
       const total = sLines.reduce((a, l) => a + l.qty * l.unit_price_cents, 0);
       const paye = s.paid_cents || 0;
       return { vente: s, total, paye, reste: Math.max(0, total - paye) };
@@ -473,7 +525,19 @@ function computeKpis({ sales, lines }) {
     .filter((d) => d.reste > 0);
   const openCreditsTotal = openCredits.reduce((a, d) => a + d.reste, 0);
   const openCreditsPartiels = openCredits.filter((d) => d.paye > 0).length;
+  const plusAncienne = openCredits.reduce(
+      (min, d) => (!min || d.vente.sold_at < min ? d.vente.sold_at : min), null);
+  // Vendu à crédit PENDANT la période : compris dans le chiffre
+  // d'affaires, mais pas encore encaissé.
+  const creditPeriode = sales
+    .filter((s) => s.on_credit && !s.settled_at)
+    .reduce((acc, s) => acc + Math.max(0,
+        lines.filter((l) => l.sale_id === s.id)
+             .reduce((a, l) => a + l.qty * l.unit_price_cents, 0)
+        - (s.paid_cents || 0)), 0);
   return {
+    plusAncienne,
+    creditPeriode,
     totalCents,
     count,
     avg,
@@ -515,10 +579,15 @@ function renderResume(k, tendance, data) {
     phrase = `Aucune vente enregistrée ${quand}.`;
   } else {
     const hotel = caHotel(data.stays);
+    // « Vendus », pas « encaissés » : une vente à crédit compte dans le
+    // chiffre d'affaires mais n'est pas dans la caisse.
     phrase = hotel > 0
-      ? `${money(k.totalCents + hotel)} encaissés ${quand}, dont ` +
+      ? `${money(k.totalCents + hotel)} vendus ${quand}, dont ` +
         `${money(hotel)} sur l'hôtel`
-      : `${money(k.totalCents)} encaissés ${quand}`;
+      : `${money(k.totalCents)} vendus ${quand}`;
+    if (k.creditPeriode > 0) {
+      phrase += ` (dont ${money(k.creditPeriode)} à crédit, pas encore payés)`;
+    }
     if (tendance) {
       if (tendance.sens === 'stable') {
         phrase += ", au même niveau que la période précédente.";
@@ -536,8 +605,9 @@ function renderResume(k, tendance, data) {
   if (k.openCreditsCount > 0) {
     enAttente.push(
       k.openCreditsCount === 1
-        ? '1 client doit encore payer'
-        : `${k.openCreditsCount} clients doivent encore payer`);
+        ? `1 vente à crédit reste due (${money(k.openCreditsTotal)})`
+        : `${k.openCreditsCount} ventes à crédit restent dues ` +
+          `(${money(k.openCreditsTotal)})`);
   }
   const epuises = (data.articles || []).filter(
     (a) => a.track_stock && a.active && (a.stock_qty || 0) <= 0).length;
@@ -644,15 +714,18 @@ function renderKpis(k, tendance) {
       color: 'text-success',
     },
     {
-      label: 'Reste à encaisser',
+      // Toutes périodes : une dette reste due quelle que soit la période
+      // affichée (cf. fetchDettes).
+      label: 'Reste à encaisser (tout)',
       value: money(k.openCreditsTotal),
       sub:
         k.openCreditsCount === 0
           ? 'Rien à recouvrer'
-          : k.openCreditsPartiels > 0
-            ? `${k.openCreditsCount} impayé(s), dont ` +
-              `${k.openCreditsPartiels} déjà entamé(s)`
-            : `${k.openCreditsCount} ticket(s) impayé(s)`,
+          : `${k.openCreditsCount} impayé(s)` +
+            (k.openCreditsPartiels > 0
+              ? `, ${k.openCreditsPartiels} entamé(s)` : '') +
+            (k.plusAncienne
+              ? ` · le plus ancien du ${dateCourte(k.plusAncienne)}` : ''),
       color: k.openCreditsTotal > 0 ? 'text-danger' : 'text-slate',
     },
   ];
@@ -929,7 +1002,14 @@ let _lastData = null;
 async function refreshDashboard() {
   updateTodayLabel();
   try {
-    const data = await fetchPeriod();
+    const [data, dettes] = await Promise.all([
+      fetchPeriod(),
+      fetchDettes().catch((e) => {
+        console.error('Dettes indisponibles :', e);
+        return null;
+      }),
+    ]);
+    data.dettes = dettes;
     _lastData = data;
     const k = computeKpis(data);
     // La période précédente passe par le MÊME calcul : une seule façon
@@ -967,6 +1047,143 @@ async function refreshDashboard() {
   } catch (err) {
     console.error('Sent reports refresh failed:', err);
   }
+  try {
+    await refreshVigilance();
+  } catch (err) {
+    console.error('Vigilance refresh failed:', err);
+  }
+  _dernierRafraichissement = Date.now();
+}
+
+// ── Vigilance : les chiffres sont-ils COMPLETS ? ───────────────────────
+//
+// Le 1er décembre 2026, le site affichait des chiffres « normaux » alors
+// qu'aucune facture d'hôtel n'arrivait depuis le 7 octobre et que le
+// portable de la réception était muet depuis le 19 novembre. Un tableau
+// de bord doit d'abord dire s'il voit tout.
+const JOUR_MS = 86400000;
+
+function depuisQuand(iso) {
+  if (!iso) return 'jamais';
+  const j = Math.floor((Date.now() - new Date(iso).getTime()) / JOUR_MS);
+  if (j <= 0) return "aujourd'hui";
+  if (j === 1) return 'hier';
+  return `depuis ${j} jours (${dateCourte(iso)})`;
+}
+
+function versionEnNombres(v) {
+  return /^\d+(\.\d+)*$/.test(v || '') ? v.split('.').map(Number) : null;
+}
+function versionAvant(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] || 0, y = b[i] || 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+
+async function refreshVigilance() {
+  const carte = document.getElementById('vigilance-card');
+  if (!carte || !currentUser || !currentUser.token) return;
+  const { data, error } = await supa.rpc('bs_tableau_vigilance',
+      { p_token: currentUser.token });
+  // Fonction pas encore installée, ou session expirée : on n'affiche
+  // rien plutôt qu'une carte fausse.
+  if (error || !data || data.status !== 'ok') {
+    carte.classList.add('hidden');
+    return;
+  }
+  renderVigilance(data);
+}
+
+function renderVigilance(v) {
+  const carte = document.getElementById('vigilance-card');
+  const titre = document.getElementById('vigilance-title');
+  const corps = document.getElementById('vigilance-body');
+  const sourcil = document.getElementById('vigilance-eyebrow');
+  const alertes = [];
+  const ok = [];
+
+  // Les postes : silencieux, en attente d'envoi, en retard de version.
+  const postes = v.postes || [];
+  const versions = postes.map((p) => versionEnNombres(p.version)).filter(Boolean);
+  const plusRecente = versions.reduce(
+      (max, x) => (!max || versionAvant(max, x) ? x : max), null);
+  for (const p of postes) {
+    const muet = Date.now() - new Date(p.derniere_vue).getTime() > JOUR_MS;
+    const vNum = versionEnNombres(p.version);
+    const enRetard = vNum && plusRecente && versionAvant(vNum, plusRecente);
+    if (muet) {
+      alertes.push(`Le poste <b>${escapeHtml(p.nom)}</b> ne donne plus signe ` +
+          `de vie ${depuisQuand(p.derniere_vue)} : ses ventes et ses ` +
+          `départs n'apparaissent pas ici.` +
+          (enRetard ? ` Il est aussi en version ${escapeHtml(p.version)}, ` +
+              'à mettre à jour.' : ''));
+    } else {
+      if (p.ventes_en_attente > 0 || p.stock_en_attente > 0) {
+        alertes.push(`Le poste <b>${escapeHtml(p.nom)}</b> garde ` +
+            `${p.ventes_en_attente} vente(s) et ${p.stock_en_attente} ` +
+            `mouvement(s) de stock qu'il n'arrive pas à envoyer.`);
+      }
+      if (enRetard) {
+        alertes.push(`Le poste <b>${escapeHtml(p.nom)}</b> est en version ` +
+            `${escapeHtml(p.version)} : il doit être mis à jour.`);
+      }
+    }
+  }
+  const actifs = postes.filter(
+      (p) => Date.now() - new Date(p.derniere_vue).getTime() <= JOUR_MS);
+  if (actifs.length) {
+    ok.push(`${actifs.length} poste(s) connecté(s) aujourd'hui : ` +
+        actifs.map((p) => escapeHtml(p.nom)).join(', ') + '.');
+  }
+
+  // L'hôtel : des factures et des mouvements de chambres doivent arriver.
+  const factureVieille = !v.derniere_facture_hotel ||
+      Date.now() - new Date(v.derniere_facture_hotel).getTime() > 3 * JOUR_MS;
+  if (factureVieille) {
+    alertes.push('Aucune facture d\'hôtel reçue ' +
+        depuisQuand(v.derniere_facture_hotel) +
+        ' : le chiffre d\'affaires de l\'hôtel ci-dessous est incomplet.');
+  }
+  const chambresMuettes = !v.derniere_operation_chambre ||
+      Date.now() - new Date(v.derniere_operation_chambre).getTime() > 3 * JOUR_MS;
+  if (chambresMuettes) {
+    alertes.push((v.derniere_operation_chambre
+        ? 'Aucune arrivée ni aucun départ enregistré sur le serveur ' +
+          depuisQuand(v.derniere_operation_chambre)
+        : 'Aucune arrivée ni aucun départ n\'a encore atteint le serveur') +
+        ' : l\'état des chambres affiché peut être ancien.');
+  }
+
+  // Le contrôle du stock de ce matin.
+  const c = v.controle_stock;
+  if (c) {
+    if (c.nb > 0) {
+      // Un même article peut avoir plusieurs anomalies : chaque nom une fois.
+      const noms = [...new Set((c.anomalies || []).map((a) =>
+          a.article || a.poste || a.type))];
+      const details = noms.slice(0, 4).map(escapeHtml).join(', ');
+      alertes.push(`Contrôle du stock du ${dateCourte(c.fait_le)} : ` +
+          `${c.nb} point(s) à vérifier (${details}` +
+          `${noms.length > 4 ? '…' : ''}). Le détail est parti par e-mail.`);
+    } else {
+      ok.push(`Stock contrôlé le ${dateCourte(c.fait_le)} : tout est en ordre.`);
+    }
+  }
+
+  carte.classList.remove('hidden');
+  carte.classList.toggle('card--action', alertes.length > 0);
+  sourcil.className = 'eyebrow ' + (alertes.length ? 'text-danger' : 'text-success');
+  titre.textContent = alertes.length
+    ? (alertes.length === 1 ? '1 point demande votre attention'
+        : `${alertes.length} points demandent votre attention`)
+    : 'Toutes les informations arrivent normalement';
+  corps.innerHTML =
+    alertes.map((t) => `<li class="flex gap-2"><span class="text-danger">●</span>` +
+        `<span>${t}</span></li>`).join('') +
+    ok.map((t) => `<li class="flex gap-2 text-slate"><span class="text-success">●</span>` +
+        `<span>${t}</span></li>`).join('');
 }
 
 // ── Rapports envoyés depuis l'app ──────────────────────────────────────

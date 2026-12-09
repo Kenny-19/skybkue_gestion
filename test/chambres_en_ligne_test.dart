@@ -19,18 +19,24 @@ import 'helpers.dart';
 /// Un serveur simulé : il tient l'occupation des chambres comme le vrai.
 class _Serveur {
   final occupees = <String, String>{}; // chambre → heure d'arrivée
+  final occupants = <String, String>{}; // chambre → client
   final recues = <String>[];
   var coupe = false;
 
-  Future<Map<String, dynamic>> appel(String type, Map<String, dynamic> p,
-      String opId, String session) async {
+  Future<Map<String, dynamic>> appel(
+      String type, Map<String, dynamic> p, String opId, String session) async {
     if (coupe) throw TimeoutException('coupure');
     recues.add(type);
     final chambres = (p['chambres'] as List).cast<Map>();
     for (final c in chambres) {
       final n = c['number'] as String;
       if (type == 'chambres:arrivee' && occupees.containsKey(n)) {
-        return {'status': 'refuse', 'motif': 'CHAMBRE_OCCUPEE', 'chambre': n};
+        return {
+          'status': 'refuse',
+          'motif': 'CHAMBRE_OCCUPEE',
+          'chambre': n,
+          'occupant': occupants[n],
+        };
       }
       if (type == 'chambres:depart' &&
           occupees.containsKey(n) &&
@@ -40,7 +46,10 @@ class _Serveur {
     }
     for (final c in chambres) {
       final n = c['number'] as String;
-      if (type == 'chambres:arrivee') occupees[n] = c['checkin_at'] as String;
+      if (type == 'chambres:arrivee') {
+        occupees[n] = c['checkin_at'] as String;
+        occupants[n] = c['current_guest'] as String;
+      }
       if (type == 'chambres:depart') occupees.remove(n);
     }
     return {'status': 'ok'};
@@ -58,8 +67,7 @@ void main() {
     serveur = _Serveur();
     cx = ConnexionService(db: db, envoyer: (_) async {});
     chambres = RoomsRepo(db,
-        operations:
-            OperationsService(db, appel: serveur.appel, connexion: cx));
+        operations: OperationsService(db, appel: serveur.appel, connexion: cx));
     await db.batch((b) {
       for (final n in ['15', '16']) {
         b.insert(
@@ -94,7 +102,8 @@ void main() {
   test('chambre prise sur un autre poste : refusée, RIEN ne change ici',
       () async {
     serveur.occupees['15'] = '2026-11-21T08:00:00.000Z';
-    await expectLater(chambres.checkIn('15', 'Mwamba', depart),
+    await expectLater(
+        chambres.checkIn('15', 'Mwamba', depart),
         throwsA(isA<OperationRefusee>()
             .having((e) => e.message, 'message', contains('déjà occupée'))));
     final c = await chambre('15');
@@ -184,6 +193,54 @@ void main() {
     await OperationsService(db, appel: serveur.appel, connexion: cx).rejouer();
     expect(serveur.recues, ['chambres:arrivee', 'chambres:depart']);
     expect(serveur.occupees, isEmpty);
+  });
+
+  // 2 décembre 2026, réception : le serveur acceptait l'arrivée, le poste
+  // plantait faute de trouver la chambre ; la réceptionniste recommençait
+  // et lisait « chambre 06 déjà occupée par MUFUNGWA » — sa propre cliente.
+  group('arrivée du 2 décembre', () {
+    test('chambre absente du poste : relue au serveur, arrivée terminée',
+        () async {
+      var relectures = 0;
+      final repo = RoomsRepo(db,
+          operations:
+              OperationsService(db, appel: serveur.appel, connexion: cx),
+          relireChambres: () async {
+        relectures++;
+        await db.into(db.rooms).insertOnConflictUpdate(RoomsCompanion.insert(
+            number: '06',
+            type: 'Standard',
+            pricePerNightCents: 230000,
+            status: DbRoomStatus.libre));
+      });
+      final sejour = await repo.checkIn(
+          '06', 'MUFUNGWA', DateTime.now().add(const Duration(days: 1)));
+      expect(sejour, greaterThan(0), reason: 'plus de « Bad state »');
+      expect(relectures, 1);
+      final ch = await (db.select(db.rooms)
+            ..where((r) => r.number.equals('06')))
+          .getSingle();
+      expect(ch.status, DbRoomStatus.occupee);
+      expect(ch.currentGuest, 'MUFUNGWA');
+    });
+
+    test('même client renvoyé : reconnu, pas « chambre occupée »', () async {
+      final premier = await chambres.checkIn(
+          '15', 'Mufungwa', DateTime.now().add(const Duration(days: 1)));
+      final reprise = await chambres.checkIn(
+          '15', ' MUFUNGWA ', DateTime.now().add(const Duration(days: 1)));
+      expect(reprise, premier, reason: 'la même arrivée, pas un conflit');
+    });
+
+    test('autre client : le refus reste un refus', () async {
+      await chambres.checkIn(
+          '15', 'Mufungwa', DateTime.now().add(const Duration(days: 1)));
+      await expectLater(
+          chambres.checkIn(
+              '15', 'Ilunga', DateTime.now().add(const Duration(days: 1))),
+          throwsA(isA<OperationRefusee>()
+              .having((e) => e.occupant, 'occupant', 'Mufungwa')));
+    });
   });
 }
 

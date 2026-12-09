@@ -1475,11 +1475,18 @@ const Object _unset = Object();
 
 class RoomsRepo {
   /// [operations] : pour les tests, un service qui simule le serveur.
-  RoomsRepo(this._db, {OperationsService? operations})
-      : _operationsTest = operations;
+  RoomsRepo(this._db,
+      {OperationsService? operations, Future<void> Function()? relireChambres})
+      : _operationsTest = operations,
+        _relireChambresTest = relireChambres;
   final AppDatabase _db;
   final OperationsService? _operationsTest;
   OperationsService get _ops => _operationsTest ?? OperationsService(_db);
+
+  /// Relit les chambres du serveur (remplaçable dans les tests).
+  final Future<void> Function()? _relireChambresTest;
+  Future<void> _relireChambres() =>
+      _relireChambresTest?.call() ?? MirrorService.pullRoomsIntoLocal();
 
   /// À la seconde : c'est ainsi que la base et le serveur gardent l'heure
   /// d'arrivée. Le départ la présente au serveur pour prouver qu'il s'agit
@@ -1555,45 +1562,99 @@ class RoomsRepo {
         ? negotiatedPriceCents
         : null;
     final payeur = await _uidPayeur(payerId);
-    final (sejour, passage) = await _ops.executer(
-      type: 'chambres:arrivee',
-      libelle: 'Arrivée de $guest, chambre $number',
-      chambres: [number],
-      payload: {
-        'chambres': [
-          _arriveeJson(
-              number: number,
-              guest: guest,
-              checkout: checkout,
-              checkinAt: ts,
-              note: noteNette,
-              payerId: payerId,
-              payerUid: payeur,
-              negotiatedPriceCents: negocie),
-        ],
-      },
-      appliquer: () => _db.transaction(() async {
-        await (_db.update(_db.rooms)..where((r) => r.number.equals(number)))
-            .write(
-          RoomsCompanion(
-            status: const Value(DbRoomStatus.occupee),
-            currentGuest: Value(guest),
-            checkoutDate: Value(checkout),
-            checkinNote: Value(noteNette),
-            checkinAt: Value(ts),
-            stayGroup: const Value(null),
-            payerId: Value(payerId),
-            negotiatedPriceCents: Value(negocie),
-          ),
-        );
-        final chambre = await (_db.select(_db.rooms)
-              ..where((r) => r.number.equals(number)))
-            .getSingle();
-        return _db.ouvrirSejour([chambre]);
-      }),
-    );
+
+    // L'arrivée appliquée ICI. Rend null si la chambre n'existe pas sur ce
+    // poste — au lieu de planter APRÈS que le serveur l'a acceptée.
+    //
+    // 2 décembre 2026, réception : le serveur acceptait l'arrivée, puis le
+    // poste plantait (« Bad state: No element ») faute de trouver la
+    // chambre. Rien ne s'affichait ; la réceptionniste recommençait, et le
+    // serveur répondait « chambre 06 déjà occupée par MUFUNGWA » — sa
+    // propre cliente. Quatre fois de suite.
+    Future<int?> appliquer() => _db.transaction(() async {
+          await (_db.update(_db.rooms)..where((r) => r.number.equals(number)))
+              .write(
+            RoomsCompanion(
+              status: const Value(DbRoomStatus.occupee),
+              currentGuest: Value(guest),
+              checkoutDate: Value(checkout),
+              checkinNote: Value(noteNette),
+              checkinAt: Value(ts),
+              stayGroup: const Value(null),
+              payerId: Value(payerId),
+              negotiatedPriceCents: Value(negocie),
+            ),
+          );
+          final chambre = await (_db.select(_db.rooms)
+                ..where((r) => r.number.equals(number)))
+              .getSingleOrNull();
+          if (chambre == null) return null;
+          return _db.ouvrirSejour([chambre]);
+        });
+
+    int? sejour;
+    Passage passage;
+    try {
+      (sejour, passage) = await _ops.executer(
+        type: 'chambres:arrivee',
+        libelle: 'Arrivée de $guest, chambre $number',
+        chambres: [number],
+        payload: {
+          'chambres': [
+            _arriveeJson(
+                number: number,
+                guest: guest,
+                checkout: checkout,
+                checkinAt: ts,
+                note: noteNette,
+                payerId: payerId,
+                payerUid: payeur,
+                negotiatedPriceCents: negocie),
+          ],
+        },
+        appliquer: appliquer,
+      );
+    } on OperationRefusee catch (e) {
+      // Le serveur a DÉJÀ cette arrivée : même chambre, même client. C'est
+      // un second clic, ou une reprise après un écran resté muet — pas un
+      // conflit. On remet ce poste à l'état du serveur au lieu d'affoler
+      // la réception avec « chambre occupée » par son propre client.
+      if (e.motif == 'CHAMBRE_OCCUPEE' &&
+          _memeNom(e.occupant, guest) &&
+          (e.chambre == null || e.chambre == number)) {
+        await _relireChambres();
+        return await _sejourEnCoursDe(number) ?? 0;
+      }
+      rethrow;
+    }
+
+    // Accepté par le serveur, mais la chambre manquait ici : on relit les
+    // chambres du serveur (où elle existe, il vient de l'accepter), puis on
+    // ouvre le séjour.
+    if (sejour == null) {
+      await _relireChambres();
+      sejour = await appliquer();
+      if (sejour == null) {
+        throw StateError("L'arrivée est enregistrée sur le serveur, mais la "
+            "chambre $number n'existe pas sur ce poste. Ferme puis rouvre "
+            "l'application pour recharger les chambres.");
+      }
+    }
     _ancienEnvoi(passage, [number]);
     return sejour;
+  }
+
+  static bool _memeNom(String? a, String b) =>
+      a != null &&
+      a.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase() ==
+          b.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+
+  /// Le séjour en cours de la chambre [number] sur ce poste, s'il existe.
+  Future<int?> _sejourEnCoursDe(String number) async {
+    final chambre = await (_db.select(_db.rooms)
+          ..where((r) => r.number.equals(number)))
+        .getSingleOrNull();
+    return chambre?.currentStayId;
   }
 
   /// Check-in de plusieurs chambres en une fois pour un même payeur

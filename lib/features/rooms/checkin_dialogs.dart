@@ -123,6 +123,24 @@ void showCheckIn(BuildContext ctx, WidgetRef ref, Room room) {
                               } on OperationRefusee catch (e) {
                                 if (context.mounted) signalerRefus(context, e);
                                 return;
+                              } catch (e) {
+                                // Jamais un écran muet : le 2 décembre, une
+                                // erreur ici ne montrait rien, et la
+                                // réception recommençait l'arrivée.
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                          backgroundColor: BsColors.danger,
+                                          content: Text(
+                                              e is StateError
+                                                  ? e.message
+                                                  : "L'arrivée n'a pas pu être "
+                                                      'enregistrée : $e',
+                                              style: BsType.body(13,
+                                                  w: FontWeight.w600,
+                                                  color: Colors.white))));
+                                }
+                                return;
                               }
                               // 2. Fidélité : trouve ou crée le client,
                               //    puis compte cette visite.

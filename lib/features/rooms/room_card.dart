@@ -14,6 +14,15 @@ import '../../core/devise.dart';
 
 // La carte d'une chambre dans le plan d'occupation, et l'aperçu de sa photo.
 
+/// La tuile d'une chambre dans le plan d'occupation.
+///
+/// Simplifiée en décembre 2026 (plaintes de la réception) : les cartes
+/// faisaient 280 px de haut — huit chambres visibles sur vingt-neuf — et
+/// l'état y était dit trois fois. Désormais :
+///   * une tuile compacte, tout l'hôtel tient à l'écran ;
+///   * TOUCHER LA TUILE fait l'action du moment : libre → arrivée,
+///     occupée → départ, à nettoyer → prête ;
+///   * le reste (statut, éditer, supprimer) est dans le menu ⋮.
 class RoomCard extends StatelessWidget {
   final Room room;
   final bool canManage;
@@ -36,195 +45,172 @@ class RoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overdue = isOverdue(room);
-    return Container(
-      padding: const EdgeInsets.all(BsSpace.md),
-      decoration: BoxDecoration(
-        color: BsColors.paper,
-        borderRadius: BorderRadius.circular(BsRadius.md),
-        border: Border.all(
-          color: overdue ? BsColors.danger : BsColors.line,
-          width: overdue ? 1.5 : 1,
+    final couleur = overdue ? BsColors.danger : room.status.color;
+    final jour = DateFormat('d MMM', 'fr_FR');
+
+    // L'action du moment, et ce que dit la tuile.
+    final (VoidCallback? action, String? libelleAction) = switch (room.status) {
+      DbRoomStatus.libre => (onCheckIn, 'Arrivée'),
+      DbRoomStatus.occupee => (onCheckOut, 'Départ'),
+      DbRoomStatus.nettoyage => (
+          () => onSetStatus(DbRoomStatus.libre),
+          'Marquer prête'
         ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (room.imagePath != null && room.imagePath!.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(BsRadius.sm),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: RoomImagePreview(path: room.imagePath),
-                ),
-              ),
-            ),
-          Row(children: [
-            Text(room.number, style: BsType.display(28, w: FontWeight.w700)),
-            const Spacer(),
-            if (overdue)
-              Padding(
-                padding: EdgeInsets.only(right: 4),
-                child: Icon(Icons.notifications_active,
-                    size: 16, color: BsColors.danger),
-              ),
-            PopupMenuButton<String>(
-              tooltip: 'Actions',
-              icon: Container(
-                width: 12,
-                height: 12,
-                decoration: BoxDecoration(
-                    color: room.status.color, shape: BoxShape.circle),
-              ),
-              onSelected: (v) {
-                if (v == '__edit') {
-                  onEdit();
-                } else if (v == '__delete') {
-                  onDelete();
-                } else {
-                  onSetStatus(
-                      DbRoomStatus.values.firstWhere((s) => s.name == v));
-                }
-              },
-              itemBuilder: (_) => [
-                for (final s in DbRoomStatus.values)
-                  PopupMenuItem(
-                    value: s.name,
-                    child: Row(children: [
-                      Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                              color: s.color, shape: BoxShape.circle)),
-                      const SizedBox(width: 8),
-                      Text('Statut : ${s.label}'),
-                    ]),
-                  ),
-                if (canManage) ...[
-                  const PopupMenuDivider(),
-                  const PopupMenuItem(
-                      value: '__edit',
-                      child: Row(children: [
-                        Icon(Icons.edit_outlined, size: 16),
-                        SizedBox(width: 8),
-                        Text('Éditer'),
-                      ])),
-                  PopupMenuItem(
-                      value: '__delete',
-                      child: Row(children: [
-                        Icon(Icons.delete_outline,
-                            size: 16, color: BsColors.danger),
-                        SizedBox(width: 8),
-                        Text('Supprimer',
-                            style: TextStyle(color: BsColors.danger)),
-                      ])),
-                ],
-              ],
-            ),
-          ]),
-          // Tarif du séjour en cours : si un tarif négocié a été consenti
-          // au check-in, on l'affiche à la place du catalogue (barré).
-          if (room.negotiatedPriceCents != null &&
-              room.negotiatedPriceCents! > 0) ...[
-            Row(children: [
-              Flexible(
-                child: Text(
-                    '${room.type} · '
-                    '${moneyUsdCourt(fcVersUsd(room.negotiatedPriceCents!))}/nuit',
-                    overflow: TextOverflow.ellipsis,
-                    style: BsType.body(12,
-                        w: FontWeight.w600, color: BsColors.success)),
-              ),
-              const SizedBox(width: 4),
-              // Le tarif catalogue barré, en dollars lui aussi : comparer
-              // un prix négocié en dollars à un catalogue en francs ne
-              // dirait rien à personne.
-              Text(moneyUsdCourt(room.priceUsdCents),
-                  style: BsType.body(10,
-                      color: BsColors.slateSoft,
-                      d: TextDecoration.lineThrough)),
-            ]),
-          ] else
-            Text('${room.type} · ${montantHotelCourt(room.priceUsdCents)}/nuit',
-                style: BsType.body(12, color: BsColors.slate)),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: (overdue ? BsColors.danger : room.status.color)
-                  .withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(overdue ? 'DÉPART EN RETARD' : room.status.label,
-                style: BsType.body(11,
-                    w: FontWeight.w700,
-                    color: overdue ? BsColors.danger : room.status.color)),
+      DbRoomStatus.maintenance => (null, null),
+    };
+    final ligne1 = room.currentGuest ??
+        '${room.type} · ${moneyUsdCourt(room.priceUsdCents)}';
+    final ligne2 = switch (room.status) {
+      DbRoomStatus.occupee when overdue && room.checkoutDate != null =>
+        'en retard depuis le ${jour.format(aLubumbashi(room.checkoutDate!))}',
+      DbRoomStatus.occupee when room.checkoutDate != null =>
+        "jusqu'au ${jour.format(aLubumbashi(room.checkoutDate!))}",
+      DbRoomStatus.occupee => 'occupée',
+      DbRoomStatus.libre => 'libre',
+      DbRoomStatus.nettoyage => 'à nettoyer',
+      DbRoomStatus.maintenance => 'en maintenance',
+    };
+
+    return Material(
+      color: BsColors.paper,
+      borderRadius: BorderRadius.circular(BsRadius.md),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('tuile-${room.number}'),
+        onTap: action,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(BsRadius.md),
+            border: Border.all(
+                color: overdue ? BsColors.danger : BsColors.line,
+                width: overdue ? 1.5 : 1),
           ),
-          if (room.currentGuest != null) ...[
-            const SizedBox(height: 8),
-            Text(room.currentGuest!,
-                style: BsType.body(12, w: FontWeight.w600)),
-            if (room.checkoutDate != null)
-              Text(
-                  overdue
-                      ? "aurait dû partir le ${DateFormat("d MMM", 'fr_FR').format(aLubumbashi(room.checkoutDate!))}"
-                      : "départ ${DateFormat("d MMM", 'fr_FR').format(aLubumbashi(room.checkoutDate!))}",
-                  style: BsType.body(11,
-                      w: overdue ? FontWeight.w700 : FontWeight.normal,
-                      color: overdue ? BsColors.danger : BsColors.slate)),
-            // Note check-in (saisie au moment du check-in — repère visuel).
-            if (room.checkinNote != null && room.checkinNote!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                decoration: BoxDecoration(
-                  color: BsColors.papyrus,
-                  borderRadius: BorderRadius.circular(BsRadius.sm),
-                ),
-                child: Row(children: [
-                  Icon(Icons.sticky_note_2_outlined,
-                      size: 12, color: BsColors.slate),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(room.checkinNote!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: BsType.body(10,
-                            color: BsColors.slate, w: FontWeight.w500)),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 5, color: couleur),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 4, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Text(room.number,
+                            style: BsType.display(22, w: FontWeight.w700)),
+                        if (room.checkinNote != null &&
+                            room.checkinNote!.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Tooltip(
+                            message: room.checkinNote!,
+                            child: Icon(Icons.sticky_note_2_outlined,
+                                size: 14, color: BsColors.slate),
+                          ),
+                        ],
+                        const Spacer(),
+                        _Menu(
+                          canManage: canManage,
+                          onSetStatus: onSetStatus,
+                          onEdit: onEdit,
+                          onDelete: onDelete,
+                        ),
+                      ]),
+                      Text(ligne1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BsType.body(13, w: FontWeight.w600)),
+                      Text(ligne2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: BsType.body(11,
+                              w: overdue ? FontWeight.w700 : FontWeight.w500,
+                              color:
+                                  overdue ? BsColors.danger : BsColors.slate)),
+                      const Spacer(),
+                      if (libelleAction != null)
+                        Row(children: [
+                          Flexible(
+                            child: Text(libelleAction,
+                                overflow: TextOverflow.ellipsis,
+                                style: BsType.body(12,
+                                    w: FontWeight.w700, color: couleur)),
+                          ),
+                          Icon(Icons.chevron_right, size: 16, color: couleur),
+                        ]),
+                    ],
                   ),
-                ]),
+                ),
               ),
             ],
-          ],
-          const Spacer(),
-          if (room.status == DbRoomStatus.libre)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                icon: const Icon(Icons.login, size: 14),
-                onPressed: onCheckIn,
-                label: const Text('Check-in'),
-              ),
-            )
-          else if (room.status == DbRoomStatus.occupee)
-            SizedBox(
-              width: double.infinity,
-              child: overdue
-                  ? FilledButton.icon(
-                      icon: const Icon(Icons.logout, size: 14),
-                      onPressed: onCheckOut,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: BsColors.danger,
-                      ),
-                      label: const Text('Check-out urgent'),
-                    )
-                  : OutlinedButton.icon(
-                      icon: const Icon(Icons.logout, size: 14),
-                      onPressed: onCheckOut,
-                      label: const Text('Check-out'),
-                    ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Le menu ⋮ d'une tuile : changer le statut, éditer, supprimer.
+class _Menu extends StatelessWidget {
+  final bool canManage;
+  final ValueChanged<DbRoomStatus> onSetStatus;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  const _Menu({
+    required this.canManage,
+    required this.onSetStatus,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 32,
+      child: PopupMenuButton<String>(
+        tooltip: 'Plus',
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.more_vert, size: 18, color: BsColors.slate),
+        onSelected: (v) {
+          if (v == '__edit') {
+            onEdit();
+          } else if (v == '__delete') {
+            onDelete();
+          } else {
+            onSetStatus(DbRoomStatus.values.firstWhere((s) => s.name == v));
+          }
+        },
+        itemBuilder: (_) => [
+          for (final s in DbRoomStatus.values)
+            PopupMenuItem(
+              value: s.name,
+              child: Row(children: [
+                Container(
+                    width: 8,
+                    height: 8,
+                    decoration:
+                        BoxDecoration(color: s.color, shape: BoxShape.circle)),
+                const SizedBox(width: 8),
+                Text('Statut : ${s.label}'),
+              ]),
             ),
+          if (canManage) ...[
+            const PopupMenuDivider(),
+            const PopupMenuItem(
+                value: '__edit',
+                child: Row(children: [
+                  Icon(Icons.edit_outlined, size: 16),
+                  SizedBox(width: 8),
+                  Text('Éditer'),
+                ])),
+            PopupMenuItem(
+                value: '__delete',
+                child: Row(children: [
+                  Icon(Icons.delete_outline, size: 16, color: BsColors.danger),
+                  const SizedBox(width: 8),
+                  Text('Supprimer', style: TextStyle(color: BsColors.danger)),
+                ])),
+          ],
         ],
       ),
     );

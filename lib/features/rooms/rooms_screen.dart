@@ -6,7 +6,6 @@ import '../../services/operations_service.dart';
 import '../../core/user_error.dart';
 import '../../widgets/bs_widgets.dart';
 import '../../core/auth.dart';
-import '../../core/cat_ui.dart';
 import '../../core/temps.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
@@ -14,7 +13,6 @@ import '../../data/schema.dart';
 import 'today_board.dart';
 import '../../shell/app_shell.dart';
 import '../../theme/tokens.dart';
-import '../../theme/typography.dart';
 import 'checkin_dialogs.dart';
 import 'checkout_flow.dart';
 import 'hotel_supply_dialog.dart';
@@ -75,22 +73,12 @@ class RoomsScreen extends ConsumerWidget {
                 title: "Plan d'occupation",
                 subtitle:
                     '${counts[DbRoomStatus.occupee]} occupées · ${counts[DbRoomStatus.libre]} libres · ${counts[DbRoomStatus.nettoyage]} en nettoyage',
+                // Une seule action en vue : l'arrivée groupée. Le reste
+                // (ravitaillement, nouvelle chambre) passe dans ⋯ : la
+                // réception les utilise rarement, et trois boutons en
+                // tête d'écran se disputaient l'attention.
                 actions: [
-                  // Reception + admin + super admin peuvent demander un
-                  // ravitaillement pour l'hotel (chambre = besoin en
-                  // eau, cafe, savon, kits accueil, etc.).
                   if (perms.canRooms)
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.forward_to_inbox, size: 16),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: BsColors.sunrise,
-                        side: BorderSide(color: BsColors.sunrise),
-                      ),
-                      onPressed: () => showHotelSupplyRequest(context, ref),
-                      label: const Text('Demander ravitaillement'),
-                    ),
-                  if (perms.canRooms) ...[
-                    const SizedBox(width: 8),
                     OutlinedButton.icon(
                       icon: const Icon(Icons.group_add, size: 16),
                       style: OutlinedButton.styleFrom(
@@ -98,16 +86,40 @@ class RoomsScreen extends ConsumerWidget {
                         side: BorderSide(color: BsColors.sky),
                       ),
                       onPressed: () => showGroupCheckIn(context, ref, rooms),
-                      label: const Text('Check-in groupé'),
+                      label: const Text('Arrivée groupée'),
                     ),
-                  ],
-                  if (perms.canEditRooms) ...[
-                    const SizedBox(width: 8),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.add, size: 16),
-                      onPressed: () =>
-                          showRoomDialog(context, ref, existing: null),
-                      label: const Text('Nouvelle chambre'),
+                  if (perms.canRooms || perms.canEditRooms) ...[
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                      key: const Key('chambres-plus'),
+                      tooltip: "Plus d'actions",
+                      icon: Icon(Icons.more_horiz, color: BsColors.slate),
+                      onSelected: (v) {
+                        if (v == 'ravitaillement') {
+                          showHotelSupplyRequest(context, ref);
+                        } else if (v == 'nouvelle') {
+                          showRoomDialog(context, ref, existing: null);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        if (perms.canRooms)
+                          const PopupMenuItem(
+                              value: 'ravitaillement',
+                              child: Row(children: [
+                                Icon(Icons.forward_to_inbox, size: 16),
+                                SizedBox(width: 8),
+                                Flexible(
+                                    child: Text('Demander un ravitaillement')),
+                              ])),
+                        if (perms.canEditRooms)
+                          const PopupMenuItem(
+                              value: 'nouvelle',
+                              child: Row(children: [
+                                Icon(Icons.add, size: 16),
+                                SizedBox(width: 8),
+                                Flexible(child: Text('Nouvelle chambre')),
+                              ])),
+                      ],
                     ),
                   ],
                 ],
@@ -122,28 +134,6 @@ class RoomsScreen extends ConsumerWidget {
                   selected: selected,
                   onSelect: (t) =>
                       ref.read(_taskFilterProvider.notifier).state = t,
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: BsSpace.xl),
-                child: Row(
-                  children: DbRoomStatus.values.map((s) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 20),
-                      child: Row(children: [
-                        Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                                color: s.color, shape: BoxShape.circle)),
-                        const SizedBox(width: 8),
-                        Text('${s.label} · ${counts[s]}',
-                            style: BsType.body(12, color: BsColors.slate)),
-                      ]),
-                    );
-                  }).toList(),
                 ),
               ),
             ),
@@ -238,16 +228,14 @@ class _GrilleChambresState extends State<_GrilleChambres> {
   Widget build(BuildContext context) {
     final jour = debutDeJourneeLubumbashi(DateTime.now());
     return SliverLayoutBuilder(builder: (context, c) {
-      final cross = (c.crossAxisExtent / 260).floor().clamp(1, 5);
+      // Tuiles compactes de hauteur fixe : tout l'hôtel à l'écran (29
+      // chambres en 1366 × 768, contre 8 avec les anciennes cartes).
       return SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cross,
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 14,
-          // 0.88 : la carte est plus HAUTE que large.
-          // À 1.15 le bouton « Check-in » était coupé par la
-          // rangée suivante — visible sur l'écran Chambres.
-          childAspectRatio: 0.88,
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 200,
+          mainAxisExtent: 112,
+          mainAxisSpacing: 10,
+          crossAxisSpacing: 10,
         ),
         itemCount: widget.chambres.length,
         itemBuilder: (_, i) => _carte(widget.chambres[i], jour),

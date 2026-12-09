@@ -68,7 +68,7 @@ void main() {
         .write(const RoomsCompanion(status: Value(DbRoomStatus.nettoyage))));
     await laisserVenir();
 
-    expect(find.text('Nettoyage'), findsWidgets, reason: 'la carte a suivi');
+    expect(find.text('à nettoyer'), findsOneWidget, reason: 'la carte a suivi');
     expect(identical(carte('102'), avant['102']), isFalse);
     expect(identical(carte('101'), avant['101']), isTrue,
         reason: 'une chambre inchangée garde sa carte');
@@ -76,12 +76,22 @@ void main() {
 
     // Les fenêtres vivent désormais dans leurs propres fichiers : les
     // boutons des cartes doivent toujours les ouvrir.
-    await tester.tap(find.widgetWithText(FilledButton, 'Check-in').first);
+    // Toucher une tuile fait l'action du moment : libre → arrivée.
+    await tester.tap(find.byKey(const Key('tuile-101')));
     await laisserVenir();
-    expect(find.text('CHECK-IN CHAMBRE 101'), findsOneWidget);
+    expect(find.text('ARRIVÉE · CHAMBRE 101'), findsOneWidget);
     await tester.tap(find.text('Annuler'));
     await laisserVenir();
 
+    // À nettoyer → prête, d'un toucher.
+    await tester.tap(find.byKey(const Key('tuile-102')));
+    await laisserVenir();
+    expect(find.text('à nettoyer'), findsNothing,
+        reason: 'la 102 est redevenue libre');
+
+    // Les actions rares sont dans ⋯.
+    await tester.tap(find.byKey(const Key('chambres-plus')));
+    await laisserVenir();
     await tester.tap(find.text('Nouvelle chambre'));
     await laisserVenir();
     expect(find.text('NUMÉRO'), findsOneWidget);

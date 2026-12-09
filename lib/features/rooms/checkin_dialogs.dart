@@ -14,17 +14,76 @@ import '../../core/devise.dart';
 
 // L'arrivée d'un client, seul ou en groupe.
 
+/// L'arrivée d'un client : le nom, le nombre de nuits, « Enregistrer ».
+///
+/// Simplifiée en décembre 2026 (plaintes de la réception) : sept champs,
+/// et un calendrier à ouvrir pour la date de départ. Le reste — société,
+/// tarif négocié, note — est replié sous « Plus d'options ».
 void showCheckIn(BuildContext ctx, WidgetRef ref, Room room) {
   final guest = TextEditingController();
   final phone = TextEditingController();
   final note = TextEditingController();
-  DateTime checkout = DateTime.now().add(const Duration(days: 1));
+  final aujourdHui = DateTime.now();
+  int nuits = 1;
+  DateTime? departChoisi; // une date prise au calendrier
   Payer? payer;
   int? negotiated;
+  bool plusDOptions = false;
+  // Le bouton se verrouille pendant l'enregistrement : un double clic
+  // envoyait l'arrivée deux fois (2 décembre 2026).
+  bool busy = false;
+
+  DateTime depart() => departChoisi ?? aujourdHui.add(Duration(days: nuits));
 
   showDialog(
     context: ctx,
     builder: (_) => StatefulBuilder(builder: (context, setSt) {
+      Future<void> enregistrer() async {
+        if (busy || guest.text.trim().isEmpty) return;
+        setSt(() => busy = true);
+        try {
+          // 1. L'arrivée D'ABORD : le serveur peut la refuser (chambre
+          //    prise sur un autre poste), et alors rien d'autre ne doit
+          //    être compté.
+          await ref.read(roomsRepoProvider).checkIn(
+                room.number,
+                guest.text.trim(),
+                depart(),
+                note: note.text.trim().isEmpty ? null : note.text.trim(),
+                payerId: payer?.id,
+                negotiatedPriceCents: negotiated,
+              );
+        } on OperationRefusee catch (e) {
+          if (context.mounted) signalerRefus(context, e);
+          setSt(() => busy = false);
+          return;
+        } catch (e) {
+          // Jamais un écran muet : le 2 décembre, une erreur ici ne
+          // montrait rien, et la réception recommençait l'arrivée.
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                backgroundColor: BsColors.danger,
+                content: Text(
+                    e is StateError
+                        ? e.message
+                        : "L'arrivée n'a pas pu être enregistrée : $e",
+                    style: BsType.body(13,
+                        w: FontWeight.w600, color: Colors.white))));
+          }
+          setSt(() => busy = false);
+          return;
+        }
+        // 2. Fidélité : trouve ou crée le client, puis compte cette visite.
+        final clients = ref.read(clientsRepoProvider);
+        final c = await clients.findOrCreate(
+          fullName: guest.text.trim(),
+          phone: phone.text.trim(),
+        );
+        await clients.recordVisit(c.id);
+        if (context.mounted) Navigator.of(context).pop();
+      }
+
+      final dep = depart();
       return Dialog(
         backgroundColor: BsColors.paper,
         shape: RoundedRectangleBorder(
@@ -38,9 +97,9 @@ void showCheckIn(BuildContext ctx, WidgetRef ref, Room room) {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('CHECK-IN CHAMBRE ${room.number}',
-                      style: BsType.eyebrow()),
-                  const SizedBox(height: 6),
+                  Text('ARRIVÉE · CHAMBRE ${room.number}',
+                      style: BsType.eyebrow(color: BsColors.sky)),
+                  const SizedBox(height: 4),
                   Text(
                       '${room.type} · ${montantHotelCourt(room.priceUsdCents)}/nuit',
                       style: BsType.body(13, color: BsColors.slate)),
@@ -50,113 +109,158 @@ void showCheckIn(BuildContext ctx, WidgetRef ref, Room room) {
                     phoneCtrl: phone,
                     autofocusName: true,
                   ),
-                  const SizedBox(height: 12),
-                  PayerPickerSection(
-                    initial: payer,
-                    onChanged: (p) => setSt(() => payer = p),
-                  ),
-                  const SizedBox(height: 12),
-                  NegotiatedRateField(
-                    listPriceCents: room.pricePerNightCents,
-                    onChanged: (v) => negotiated = v,
-                  ),
-                  const SizedBox(height: 12),
-                  Text('DATE DE DÉPART', style: BsType.eyebrow()),
-                  const SizedBox(height: 6),
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.calendar_today, size: 14),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: checkout,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                      );
-                      if (picked != null) setSt(() => checkout = picked);
-                    },
-                    label: Text(
-                        '${checkout.day}/${checkout.month}/${checkout.year}',
-                        style: BsType.body(13)),
-                  ),
-                  const SizedBox(height: 12),
-                  Text('NOTE (optionnel)', style: BsType.eyebrow()),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: note,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(
-                      hintText:
-                          'Ex : petit-déj inclus, chambre calme demandée, VIP, allergie…',
+                  const SizedBox(height: 16),
+                  // Le nombre de nuits, au lieu d'un calendrier à ouvrir.
+                  Row(children: [
+                    Text('Nuits', style: BsType.body(15, w: FontWeight.w700)),
+                    const Spacer(),
+                    IconButton.outlined(
+                      key: const Key('arrivee-moins'),
+                      onPressed: nuits > 1
+                          ? () => setSt(() {
+                                nuits--;
+                                departChoisi = null;
+                              })
+                          : null,
+                      icon: const Icon(Icons.remove),
+                    ),
+                    SizedBox(
+                      width: 48,
+                      child: Text('$nuits',
+                          key: const Key('arrivee-nuits'),
+                          textAlign: TextAlign.center,
+                          style: BsType.mono(22, w: FontWeight.w800)),
+                    ),
+                    IconButton.outlined(
+                      key: const Key('arrivee-plus'),
+                      onPressed: () => setSt(() {
+                        nuits++;
+                        departChoisi = null;
+                      }),
+                      icon: const Icon(Icons.add),
+                    ),
+                  ]),
+                  // La date reste modifiable au calendrier, d'un clic.
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      icon: const Icon(Icons.calendar_today, size: 14),
+                      onPressed: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: dep,
+                          firstDate: aujourdHui,
+                          lastDate: aujourdHui.add(const Duration(days: 365)),
+                        );
+                        if (picked != null) {
+                          setSt(() {
+                            departChoisi = picked;
+                            nuits =
+                                DateTime(picked.year, picked.month, picked.day)
+                                    .difference(DateTime(aujourdHui.year,
+                                        aujourdHui.month, aujourdHui.day))
+                                    .inDays
+                                    .clamp(1, 365);
+                          });
+                        }
+                      },
+                      label: Text(
+                          'Départ le ${dep.day}/${dep.month}/${dep.year}',
+                          style: BsType.body(13, color: BsColors.slate)),
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                      'Cette note apparaîtra sur la fiche chambre et dans le rapport.',
-                      style: BsType.body(11, color: BsColors.slateSoft)),
-                  const SizedBox(height: 24),
-                  Row(children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                  InkWell(
+                    key: const Key('arrivee-plus-options'),
+                    onTap: () => setSt(() => plusDOptions = !plusDOptions),
+                    borderRadius: BorderRadius.circular(BsRadius.sm),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(children: [
+                        Icon(
+                            plusDOptions
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 18,
+                            color: BsColors.slate),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                              "Plus d'options (société, tarif négocié, note)",
+                              style: BsType.body(13,
+                                  w: FontWeight.w600, color: BsColors.slate)),
+                        ),
+                        if (payer != null || negotiated != null) ...[
+                          const SizedBox(width: 8),
+                          Icon(Icons.circle, size: 8, color: BsColors.sunrise),
+                        ],
+                      ]),
+                    ),
+                  ),
+                  if (plusDOptions) ...[
+                    const SizedBox(height: 8),
+                    PayerPickerSection(
+                      initial: payer,
+                      onChanged: (p) => setSt(() => payer = p),
+                    ),
+                    const SizedBox(height: 12),
+                    NegotiatedRateField(
+                      listPriceCents: room.pricePerNightCents,
+                      onChanged: (v) => setSt(() => negotiated = v),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: note,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(
+                        labelText: 'Note (fiche chambre et rapport)',
+                        hintText:
+                            'Ex : petit-déj inclus, chambre calme, VIP, allergie…',
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  // Le bouton suit le champ du nom À CHAQUE frappe. Avant, il
+                  // restait grisé après la saisie du nom : rien ne le
+                  // redessinait, jusqu'à une autre action (le calendrier).
+                  ListenableBuilder(
+                    listenable: guest,
+                    builder: (context, _) => SizedBox(
+                      height: 52,
+                      child: FilledButton.icon(
+                        key: const Key('arrivee-enregistrer'),
+                        onPressed: (busy || guest.text.trim().isEmpty)
+                            ? null
+                            : enregistrer,
+                        icon: busy
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.login, size: 18),
+                        label: Text(
+                            busy
+                                ? 'Enregistrement…'
+                                : "Enregistrer l'arrivée · $nuits nuit${nuits > 1 ? 's' : ''}",
+                            // Blanc : sur le fond foncé (ou bleu, selon le
+                            // thème) du bouton. Sans couleur, le texte
+                            // prenait celle du fond et disparaissait.
+                            style: BsType.body(15,
+                                w: FontWeight.w700, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed:
+                          busy ? null : () => Navigator.of(context).pop(),
                       child: const Text('Annuler'),
                     ),
-                    const Spacer(),
-                    FilledButton(
-                      onPressed: guest.text.trim().isEmpty
-                          ? null
-                          : () async {
-                              // 1. L'arrivée D'ABORD : le serveur peut la
-                              //    refuser (chambre prise sur un autre
-                              //    poste), et alors rien d'autre ne doit
-                              //    être compté.
-                              try {
-                                await ref.read(roomsRepoProvider).checkIn(
-                                      room.number,
-                                      guest.text.trim(),
-                                      checkout,
-                                      note: note.text.trim().isEmpty
-                                          ? null
-                                          : note.text.trim(),
-                                      payerId: payer?.id,
-                                      negotiatedPriceCents: negotiated,
-                                    );
-                              } on OperationRefusee catch (e) {
-                                if (context.mounted) signalerRefus(context, e);
-                                return;
-                              } catch (e) {
-                                // Jamais un écran muet : le 2 décembre, une
-                                // erreur ici ne montrait rien, et la
-                                // réception recommençait l'arrivée.
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                          backgroundColor: BsColors.danger,
-                                          content: Text(
-                                              e is StateError
-                                                  ? e.message
-                                                  : "L'arrivée n'a pas pu être "
-                                                      'enregistrée : $e',
-                                              style: BsType.body(13,
-                                                  w: FontWeight.w600,
-                                                  color: Colors.white))));
-                                }
-                                return;
-                              }
-                              // 2. Fidélité : trouve ou crée le client,
-                              //    puis compte cette visite.
-                              final clients = ref.read(clientsRepoProvider);
-                              final c = await clients.findOrCreate(
-                                fullName: guest.text.trim(),
-                                phone: phone.text.trim(),
-                              );
-                              await clients.recordVisit(c.id);
-                              if (context.mounted) {
-                                Navigator.of(context).pop();
-                              }
-                            },
-                      child: const Text('Enregistrer'),
-                    ),
-                  ]),
+                  ),
                 ],
               ),
             ),

@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/theme_mode.dart';
 import 'core/cloud_config.dart';
+import 'core/session_serveur.dart';
 import 'data/database.dart';
 import 'services/auto_backup.dart';
 import 'services/error_reporter.dart';
@@ -15,6 +16,7 @@ import 'services/horloge_service.dart';
 import 'services/mirror_pull_service.dart';
 import 'services/mirror_service.dart';
 import 'services/restore_on_boot.dart';
+import 'services/session_en_tete.dart';
 import 'services/update_service.dart';
 
 Future<void> main() async {
@@ -62,6 +64,15 @@ Future<void> main() async {
         // AVANT que Drift n'en crée une neuve. Bloquant volontairement :
         // il faut que la restauration soit terminée avant d'ouvrir la base.
         await RestoreOnBoot.tryRestoreIfMissingLocal();
+        // Les tables du serveur exigent une session (en-tête
+        // x-bs-session) : on la branche AVANT la première synchro. Après
+        // la restauration, pour ne pas créer une base vide à sa place.
+        try {
+          SessionServeur.brancher(appliquerSessionAuClient);
+          await SessionServeur.chargerPoste(AppDatabase.instance);
+        } catch (e, st) {
+          unawaited(ErrorReporter.report(e, st, context: 'boot/session'));
+        }
         // Sauvegarde cloud auto quotidienne (00:00 + rattrapage au démarrage).
         unawaited(AutoBackup.start());
         // Miroir des données vers Supabase (push initial, offline-safe).

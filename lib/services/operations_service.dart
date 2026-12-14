@@ -11,6 +11,7 @@ import '../core/session_serveur.dart';
 import '../data/database.dart';
 import 'connexion_service.dart';
 import 'error_reporter.dart';
+import 'fil_actions.dart';
 import 'heartbeat_service.dart';
 import 'mirror_service.dart';
 
@@ -117,17 +118,33 @@ class OperationsService {
   }) async {
     final opId = nouvelUid();
     final appel = _appel;
-    if (appel == null) return (await appliquer(), Passage.local);
+    final quoi = chambres.isEmpty
+        ? type
+        : '$type chambre(s) ${chambres.join(', ')}';
+    if (appel == null) {
+      FilActions.noter('opération', '$quoi : locale (sans serveur)');
+      return (await appliquer(), Passage.local);
+    }
     final jeton = SessionServeur.jeton;
     if (jeton != null && !_cx.estHorsLigne) {
       try {
+        FilActions.noter('opération', '$quoi : demandée au serveur');
         final r = await appel(type, payload, opId, jeton);
         if (r['status'] == 'refuse') throw OperationRefusee.depuis(r);
         unawaited(_cx.signalerEnLigne());
-        return (await appliquer(), Passage.enLigne);
-      } on OperationRefusee {
+        // Le 2 décembre, les arrivées plantaient ICI : accord du serveur,
+        // puis échec en appliquant sur le poste.
+        FilActions.noter(
+            'opération', '$quoi : accord du serveur, application ici…');
+        final v = await appliquer();
+        FilActions.noter('opération', '$quoi : appliquée');
+        return (v, Passage.enLigne);
+      } on OperationRefusee catch (e) {
+        FilActions.noter('opération', '$quoi : refusée (${e.message})');
         rethrow;
       } catch (e) {
+        FilActions.noter('opération',
+            '$quoi : échec (${e.toString().split('\n').first})');
         if (_estFonctionAbsente(e)) {
           return (await appliquer(), Passage.ancienServeur);
         }
@@ -143,6 +160,8 @@ class OperationsService {
     }
 
     // Relais local : appliqué ici, noté au journal.
+    FilActions.noter(
+        'opération', '$quoi : hors ligne, appliquée ici et notée au journal');
     final resultat = await _db.transaction(() async {
       final v = await appliquer();
       await _db.into(_db.operations).insert(OperationsCompanion.insert(
@@ -225,12 +244,14 @@ class OperationsService {
           final maintenant = Horloge.maintenant();
           if (r['status'] == 'refuse') {
             refus = true;
+            final motif = OperationRefusee.depuis(r).message;
+            FilActions.noter('rejeu', '${o.type} du journal refusé(e) : $motif');
             await (_db.update(_db.operations)
                   ..where((x) => x.opId.equals(o.opId)))
                 .write(OperationsCompanion(
-                    refuseeLe: Value(maintenant),
-                    motif: Value(OperationRefusee.depuis(r).message)));
+                    refuseeLe: Value(maintenant), motif: Value(motif)));
           } else {
+            FilActions.noter('rejeu', '${o.type} du journal accepté(e)');
             await (_db.update(_db.operations)
                   ..where((x) => x.opId.equals(o.opId)))
                 .write(OperationsCompanion(

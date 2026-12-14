@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/user_error.dart';
 import '../../core/discount.dart';
 import '../../core/format.dart';
 import '../../data/database.dart';
@@ -391,7 +392,8 @@ class _NewPayerDialogState extends ConsumerState<_NewPayerDialog> {
       final created = await ref.read(payersRepoProvider).byId(id);
       if (!mounted) return;
       Navigator.of(context).pop(created);
-    } catch (e) {
+    } catch (e, st) {
+      signalerErreur(e, st, 'création payeur (séjour)');
       if (!mounted) return;
       setState(() {
         _busy = false;

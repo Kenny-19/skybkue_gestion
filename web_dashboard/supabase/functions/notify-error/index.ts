@@ -118,7 +118,9 @@ Deno.serve(async (req) => {
       `Les répétitions de cette erreur sur ce poste ne seront pas signalées `
         + `pendant une heure (elles restent dans la table error_logs).`,
       '',
-      'Stack :',
+      // Depuis la 0.0.39 : contexte du poste et dernières actions, puis
+      // la pile d'appels (cf. lib/services/fil_actions.dart).
+      'Contexte, dernières actions et pile :',
       String(record.stack ?? '—'),
     ];
 

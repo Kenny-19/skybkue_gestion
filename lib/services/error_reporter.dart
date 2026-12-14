@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/app_version.dart';
 import '../core/cloud_config.dart';
 import '../core/temps.dart';
+import 'fil_actions.dart';
 
 /// Enregistre les erreurs de l'app dans une table Supabase `error_logs`.
 /// Un déclencheur côté Supabase (Edge Function / webhook) envoie ensuite un
@@ -72,7 +73,9 @@ class ErrorReporter {
             ? error.toString()
             : '${error.toString()}\n\n(+ $repetees fois la même erreur '
                 'pendant les ${_fenetre.inMinutes} minutes précédentes)',
-        'stack': stack?.toString(),
+        // Le contexte (qui, quel écran, réseau) et les dernières actions
+        // AVANT la pile : c'est ce qu'on lit en premier dans l'e-mail.
+        'stack': _avecContexte(stack),
         'context': context,
         'app_version': _appVersion,
         'poste': _poste,
@@ -82,6 +85,18 @@ class ErrorReporter {
     } catch (_) {
       // Reporting best-effort : on n'aggrave jamais la situation.
     }
+  }
+
+  /// Le texte envoyé dans `stack` : contexte et fil des actions
+  /// ([FilActions]), puis la pile d'appels.
+  static String _avecContexte(StackTrace? stack) {
+    String fil;
+    try {
+      fil = FilActions.resume();
+    } catch (_) {
+      fil = '(contexte indisponible)\n';
+    }
+    return '$fil\n── Pile ──\n${stack?.toString() ?? '(aucune)'}';
   }
 
   static String _platformLabel() {

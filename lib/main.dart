@@ -11,7 +11,9 @@ import 'core/cloud_config.dart';
 import 'core/session_serveur.dart';
 import 'data/database.dart';
 import 'services/auto_backup.dart';
+import 'services/connexion_service.dart';
 import 'services/error_reporter.dart';
+import 'services/fil_actions.dart';
 import 'services/horloge_service.dart';
 import 'services/mirror_pull_service.dart';
 import 'services/mirror_service.dart';
@@ -67,6 +69,26 @@ Future<void> main() async {
         // Les tables du serveur exigent une session (en-tête
         // x-bs-session) : on la branche AVANT la première synchro. Après
         // la restauration, pour ne pas créer une base vide à sa place.
+        // L'état du poste, joint à chaque erreur envoyée (FilActions).
+        FilActions.sonde('Réseau', () {
+          final cx = ConnexionService.instance;
+          final depuis = cx.horsLigneDepuis;
+          return switch (cx.etat.value) {
+            EtatConnexion.enLigne => 'en ligne',
+            EtatConnexion.horsLigne => depuis == null
+                ? 'hors ligne'
+                : 'hors ligne depuis '
+                    '${DateTime.now().difference(depuis).inMinutes} min',
+            _ => 'pas encore vérifié',
+          };
+        });
+        FilActions.sonde(
+            'Session serveur',
+            () => SessionServeur.jeton != null
+                ? 'oui (personne connectée)'
+                : SessionServeur.jetonRequetes != null
+                    ? 'session du poste seulement'
+                    : 'aucune');
         try {
           SessionServeur.brancher(appliquerSessionAuClient);
           await SessionServeur.chargerPoste(AppDatabase.instance);

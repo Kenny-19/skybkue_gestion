@@ -8,6 +8,7 @@ import '../core/cloud_config.dart';
 import '../core/temps.dart';
 import '../data/database.dart';
 import '../data/repos.dart';
+import 'fil_actions.dart';
 import 'heartbeat_service.dart';
 
 /// Le poste joint-il le serveur ?
@@ -85,6 +86,8 @@ class ConnexionService {
     horsLigneDepuis = null;
     etat.value = EtatConnexion.enLigne;
     if (debut != null) {
+      FilActions.noter('réseau',
+          'retour du réseau après ${now.difference(debut).inSeconds} s de coupure');
       await _memoriser(Coupure(debut, now));
     }
     unawaited(envoyerCoupures());
@@ -95,6 +98,7 @@ class ConnexionService {
     if (etat.value == EtatConnexion.horsLigne) return;
     horsLigneDepuis = maintenant ?? DateTime.now();
     etat.value = EtatConnexion.horsLigne;
+    FilActions.noter('réseau', 'coupure : le serveur ne répond plus');
   }
 
   /// Coupures mesurées, pas encore envoyées au serveur. Gardées en base :

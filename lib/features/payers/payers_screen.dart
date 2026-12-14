@@ -320,7 +320,8 @@ class _PayerEditDialogState extends ConsumerState<_PayerEditDialog> {
       }
       if (!mounted) return;
       Navigator.of(context).pop();
-    } catch (e) {
+    } catch (e, st) {
+      signalerErreur(e, st, 'fiche payeur');
       if (!mounted) return;
       setState(() {
         _busy = false;

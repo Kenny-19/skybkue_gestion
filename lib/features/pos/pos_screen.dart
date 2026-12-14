@@ -13,6 +13,7 @@ import '../../core/format.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
 import '../../data/schema.dart';
+import '../../services/fil_actions.dart';
 import '../../services/mirror_pull_service.dart';
 import '../../services/pdf_service.dart';
 import '../../shell/app_shell.dart';
@@ -107,6 +108,8 @@ class _PosScreenState extends ConsumerState<PosScreen> {
     } catch (e, st) {
       // La vente n'est PAS enregistrée (tout ou rien) : le panier reste
       // tel quel, et la personne le sait au lieu de croire que c'est fait.
+      FilActions.noter('caisse',
+          'vente NON enregistrée (${e.toString().split('\n').first})');
       if (!mounted) return;
       final pourquoi = e is StateError
           ? e.message
@@ -118,6 +121,10 @@ class _PosScreenState extends ConsumerState<PosScreen> {
                   BsType.body(13, w: FontWeight.w600, color: Colors.white))));
       return;
     }
+    FilActions.noter(
+        'caisse',
+        'vente n°$saleId enregistrée (${cart.location.label}, '
+            '${cart.lines.length} article(s)${onCredit ? ', à crédit' : ''})');
     unawaited(VentesOutbox.instance.pousser(saleId));
     if (!mounted) return;
     final loc = cart.location.label;

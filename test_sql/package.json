@@ -1,0 +1,12 @@
+{
+  "name": "skyblue-test-sql",
+  "private": true,
+  "type": "module",
+  "description": "Tests des scripts SQL de Supabase, dans un vrai PostgreSQL (PGlite), sans toucher au serveur.",
+  "scripts": {
+    "test": "node bilan.test.mjs && node fermees.test.mjs"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.2.17"
+  }
+}

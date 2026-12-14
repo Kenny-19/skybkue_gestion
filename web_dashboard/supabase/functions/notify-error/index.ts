@@ -93,7 +93,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    const lignes = [
+    // Le bilan du matin (sql/2026_12_bilan_du_matin.sql) n'est pas une
+    // panne : son titre (« ✅ Bilan du … : tout va bien ») fait le sujet,
+    // et le texte est envoyé tel quel.
+    const estBilan = record.platform === 'bilan';
+    const sujet = estBilan
+      ? `Skyblue — ${contexte}`
+      : `⚠ Skyblue — ${poste} — ${contexte}`;
+
+    const lignes = estBilan ? [
+      String(record.message ?? '—'),
+      '',
+      String(record.stack ?? ''),
+    ] : [
       `Poste : ${poste}`,
       `Contexte : ${contexte}`,
       `Version : ${record.app_version ?? '—'}`,
@@ -121,7 +133,7 @@ Deno.serve(async (req) => {
         to: ALERT_EMAIL_TO,
         // Le poste dans le sujet : on sait d'où vient la panne sans
         // ouvrir l'e-mail.
-        subject: `⚠ Skyblue — ${poste} — ${contexte}`,
+        subject: sujet,
         text: lignes.join('\n'),
       }),
     });

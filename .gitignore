@@ -59,3 +59,6 @@ installer/supabase.json
 
 # Cle API Resend (envoi d'e-mails) - jamais versionnee.
 ter.txt
+
+# Tests SQL (PGlite) : dependances installees par npm install.
+test_sql/node_modules/

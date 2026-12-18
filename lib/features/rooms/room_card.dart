@@ -31,9 +31,14 @@ class RoomCard extends StatelessWidget {
   final ValueChanged<DbRoomStatus> onSetStatus;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+
+  /// Le client attendu aujourd'hui sur cette chambre libre (réservation
+  /// du jour) : la tuile l'annonce, et son action devient « Installer ».
+  final String? attendu;
   const RoomCard({
     super.key,
     required this.room,
+    this.attendu,
     required this.canManage,
     required this.onCheckIn,
     required this.onCheckOut,
@@ -45,12 +50,17 @@ class RoomCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final overdue = isOverdue(room);
-    final couleur = overdue ? BsColors.danger : room.status.color;
+    final reservee = room.status == DbRoomStatus.libre && attendu != null;
+    final couleur = overdue
+        ? BsColors.danger
+        : reservee
+            ? BsColors.sunrise
+            : room.status.color;
     final jour = DateFormat('d MMM', 'fr_FR');
 
     // L'action du moment, et ce que dit la tuile.
     final (VoidCallback? action, String? libelleAction) = switch (room.status) {
-      DbRoomStatus.libre => (onCheckIn, 'Arrivée'),
+      DbRoomStatus.libre => (onCheckIn, reservee ? 'Installer' : 'Arrivée'),
       DbRoomStatus.occupee => (onCheckOut, 'Départ'),
       DbRoomStatus.nettoyage => (
           () => onSetStatus(DbRoomStatus.libre),
@@ -58,7 +68,9 @@ class RoomCard extends StatelessWidget {
         ),
       DbRoomStatus.maintenance => (null, null),
     };
-    final ligne1 = room.currentGuest ??
+    final ligne1 = reservee
+        ? 'Attendu : $attendu'
+        : room.currentGuest ??
         '${room.type} · ${moneyUsdCourt(room.priceUsdCents)}';
     final ligne2 = switch (room.status) {
       DbRoomStatus.occupee when overdue && room.checkoutDate != null =>
@@ -66,7 +78,7 @@ class RoomCard extends StatelessWidget {
       DbRoomStatus.occupee when room.checkoutDate != null =>
         "jusqu'au ${jour.format(aLubumbashi(room.checkoutDate!))}",
       DbRoomStatus.occupee => 'occupée',
-      DbRoomStatus.libre => 'libre',
+      DbRoomStatus.libre => reservee ? 'réservée aujourd\'hui' : 'libre',
       DbRoomStatus.nettoyage => 'à nettoyer',
       DbRoomStatus.maintenance => 'en maintenance',
     };

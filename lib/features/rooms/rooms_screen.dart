@@ -13,6 +13,7 @@ import '../../data/schema.dart';
 import 'today_board.dart';
 import '../../shell/app_shell.dart';
 import '../../theme/tokens.dart';
+import 'arrivee_reservation.dart';
 import 'checkin_dialogs.dart';
 import 'checkout_flow.dart';
 import 'hotel_supply_dialog.dart';
@@ -143,10 +144,26 @@ class RoomsScreen extends ConsumerWidget {
               sliver: _GrilleChambres(
                 chambres: visible,
                 canManage: perms.canEditRooms,
+                attendus: {
+                  for (final r in board.arrivees)
+                    for (final c in r.rooms)
+                      c.roomNumber: r.reservation.guestFullName,
+                },
                 carte: (room) => RoomCard(
                   room: room,
                   canManage: perms.canEditRooms,
-                  onCheckIn: () => showCheckIn(context, ref, room),
+                  attendu:
+                      board.arriveePour(room.number)?.reservation.guestFullName,
+                  // Un client attendu sur cette chambre : on l'installe, sans
+                  // rien ressaisir. Sinon, l'arrivée simple.
+                  onCheckIn: () {
+                    final resa = board.arriveePour(room.number);
+                    if (resa != null) {
+                      showArriveeReservation(context, ref, resa);
+                    } else {
+                      showCheckIn(context, ref, room);
+                    }
+                  },
                   onCheckOut: () =>
                       confirmCheckOutWithInvoice(context, ref, room),
                   onSetStatus: (s) async {
@@ -184,10 +201,16 @@ class _GrilleChambres extends StatefulWidget {
   final bool canManage;
   final Widget Function(Room) carte;
 
+  /// Chambre → client attendu aujourd'hui. Fait partie de la clé du
+  /// cache : une réservation qui arrive change la tuile sans que la
+  /// chambre, elle, ait bougé.
+  final Map<String, String> attendus;
+
   const _GrilleChambres({
     required this.chambres,
     required this.canManage,
     required this.carte,
+    this.attendus = const {},
   });
 
   @override
@@ -195,7 +218,7 @@ class _GrilleChambres extends StatefulWidget {
 }
 
 class _GrilleChambresState extends State<_GrilleChambres> {
-  final _cartes = <String, (Room, bool, DateTime, Widget)>{};
+  final _cartes = <String, (Room, bool, DateTime, String?, Widget)>{};
 
   Widget _carte(Room room, DateTime jour) {
     final deja = _cartes[room.number];
@@ -205,14 +228,16 @@ class _GrilleChambresState extends State<_GrilleChambres> {
     if (deja != null &&
         deja.$1 == room &&
         deja.$2 == widget.canManage &&
-        deja.$3 == jour) {
-      return deja.$4;
+        deja.$3 == jour &&
+        deja.$4 == widget.attendus[room.number]) {
+      return deja.$5;
     }
     final carte = KeyedSubtree(
       key: ValueKey(room.number),
       child: widget.carte(room),
     );
-    _cartes[room.number] = (room, widget.canManage, jour, carte);
+    _cartes[room.number] =
+        (room, widget.canManage, jour, widget.attendus[room.number], carte);
     return carte;
   }
 

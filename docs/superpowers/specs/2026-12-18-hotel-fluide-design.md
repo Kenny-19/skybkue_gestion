@@ -18,7 +18,7 @@ reste trois détours :
 ## Objectifs
 
 - **Réservation → arrivée en un toucher.** Une chambre libre réservée pour
-  aujourd'hui (ou en retard d'arrivée) montre le nom du client sur sa tuile.
+  aujourd'hui montre le nom du client sur sa tuile.
   La toucher ouvre l'arrivée pré-remplie (nom, téléphone, date de départ,
   société, note de la réservation), et ne demande qu'une confirmation.
   Toutes les chambres de la réservation sont installées ensemble, et la

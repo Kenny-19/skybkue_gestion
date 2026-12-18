@@ -74,23 +74,12 @@ class RoomsScreen extends ConsumerWidget {
                 title: "Plan d'occupation",
                 subtitle:
                     '${counts[DbRoomStatus.occupee]} occupées · ${counts[DbRoomStatus.libre]} libres · ${counts[DbRoomStatus.nettoyage]} en nettoyage',
-                // Une seule action en vue : l'arrivée groupée. Le reste
-                // (ravitaillement, nouvelle chambre) passe dans ⋯ : la
-                // réception les utilise rarement, et trois boutons en
-                // tête d'écran se disputaient l'attention.
+                // Aucun bouton en tête : tout part des tuiles (l'arrivée
+                // groupée est dans l'arrivée, « + Ajouter une chambre »).
+                // Les actions rares (ravitaillement, nouvelle chambre)
+                // sont dans ⋯.
                 actions: [
-                  if (perms.canRooms)
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.group_add, size: 16),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: BsColors.sky,
-                        side: BorderSide(color: BsColors.sky),
-                      ),
-                      onPressed: () => showGroupCheckIn(context, ref, rooms),
-                      label: const Text('Arrivée groupée'),
-                    ),
                   if (perms.canRooms || perms.canEditRooms) ...[
-                    const SizedBox(width: 4),
                     PopupMenuButton<String>(
                       key: const Key('chambres-plus'),
                       tooltip: "Plus d'actions",
@@ -161,7 +150,14 @@ class RoomsScreen extends ConsumerWidget {
                     if (resa != null) {
                       showArriveeReservation(context, ref, resa);
                     } else {
-                      showCheckIn(context, ref, room);
+                      showCheckIn(context, ref, room,
+                          autresLibres: [
+                            for (final r in rooms)
+                              if (r.status == DbRoomStatus.libre &&
+                                  r.number != room.number &&
+                                  board.arriveePour(r.number) == null)
+                                r,
+                          ]);
                     }
                   },
                   onCheckOut: () =>

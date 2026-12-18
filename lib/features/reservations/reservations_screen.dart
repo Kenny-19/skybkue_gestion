@@ -17,6 +17,7 @@ import '../../shell/app_shell.dart';
 import '../../theme/tokens.dart';
 import '../../theme/typography.dart';
 import '../rooms/stay_helpers.dart';
+import '../rooms/arrivee_reservation.dart';
 import '../../core/temps.dart';
 import '../../core/devise.dart';
 
@@ -380,49 +381,20 @@ class _ReservationCard extends ConsumerWidget {
   }
 
   void _markArrival(BuildContext ctx, WidgetRef ref) async {
-    // Chaque chambre de la réservation est check-in-ée avec le nom du
-    // client. On garde l'id du 1er stay créé pour lien reservation.stayId.
+    // La même logique que le plan des chambres (arrivee_reservation.dart).
     final r = data.reservation;
     final rooms = data.rooms;
-    final roomsRepo = ref.read(roomsRepoProvider);
-    final clientsRepo = ref.read(clientsRepoProvider);
-
-    // Fidélité : find-or-create par nom + tél
-    final client = await clientsRepo.findOrCreate(
-      fullName: r.guestFullName,
-      phone: r.guestPhone,
-    );
-    for (var i = 0; i < rooms.length; i++) {
-      await clientsRepo.recordVisit(client.id);
-    }
-    // Check-in de chaque chambre — groupé si >1. Le séjour est créé ICI,
-    // à l'arrivée : la réservation peut enfin pointer dessus.
-    final int sejour;
     try {
-      if (rooms.length > 1) {
-        sejour = await roomsRepo.groupCheckIn(
-          numbers: rooms.map((x) => x.roomNumber).toList(),
-          guest: r.guestFullName,
-          checkout: r.checkoutDate,
-          note: r.note,
-          payerId: r.payerId,
-        );
-      } else {
-        sejour = await roomsRepo.checkIn(
-          rooms.first.roomNumber,
-          r.guestFullName,
-          r.checkoutDate,
-          note: r.note,
-          payerId: r.payerId,
-        );
-      }
+      await installerReservation(
+        chambres: ref.read(roomsRepoProvider),
+        clients: ref.read(clientsRepoProvider),
+        reservations: ref.read(reservationsRepoProvider),
+        resa: data,
+      );
     } on OperationRefusee catch (e) {
       if (ctx.mounted) signalerRefus(ctx, e);
       return;
     }
-    await ref
-        .read(reservationsRepoProvider)
-        .markCheckedIn(r.id, stayId: sejour);
     if (ctx.mounted) {
       ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
         backgroundColor: BsColors.success,

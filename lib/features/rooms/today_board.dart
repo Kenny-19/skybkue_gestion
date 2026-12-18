@@ -144,6 +144,15 @@ class TodayBoard {
     );
   }
 
+  /// La réservation attendue aujourd'hui sur la chambre [roomNumber], s'il
+  /// y en a une : le plan l'installe d'un toucher sur sa tuile.
+  ReservationWithRooms? arriveePour(String roomNumber) {
+    for (final r in arrivees) {
+      if (r.rooms.any((x) => x.roomNumber == roomNumber)) return r;
+    }
+    return null;
+  }
+
   /// Les numéros de chambre concernés par [task] — sert à filtrer la
   /// grille quand la réception clique sur un compteur.
   ///

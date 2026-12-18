@@ -1839,6 +1839,12 @@ class RoomsRepo {
     final cible = await (_db.select(_db.rooms)
           ..where((r) => r.number.equals(vers)))
         .getSingle();
+    // Hors ligne, le serveur ne vérifie rien : ce poste, au moins, ne
+    // pose pas un client sur un autre.
+    if (cible.status != DbRoomStatus.libre) {
+      throw OperationRefusee('CHAMBRE_PAS_LIBRE',
+          chambre: vers, occupant: cible.currentGuest);
+    }
     final (_, passage) = await _ops.executer(
       type: 'chambres:changer',
       libelle: '${source.currentGuest ?? 'Client'} passe de la chambre '

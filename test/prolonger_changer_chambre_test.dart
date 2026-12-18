@@ -141,6 +141,19 @@ void main() {
     expect((await chambre('16')).status, DbRoomStatus.libre);
   });
 
+  test('hors ligne, vers une chambre occupée ici : refusé sur le poste',
+      () async {
+    await chambres.checkIn('15', 'MUFUNGWA', depart);
+    await chambres.checkIn('16', 'ILUNGA', depart);
+    serveur.coupe = true;
+    await expectLater(
+        chambres.changerDeChambre('15', '16'),
+        throwsA(isA<OperationRefusee>()
+            .having((e) => e.motif, 'motif', 'CHAMBRE_PAS_LIBRE')));
+    expect((await chambre('16')).currentGuest, 'ILUNGA');
+    expect((await chambre('15')).currentGuest, 'MUFUNGWA');
+  });
+
   test('les consommations mises sur la note suivent le client', () async {
     final sejour = await chambres.checkIn('15', 'MUFUNGWA', depart);
     await db.into(db.sales).insert(SalesCompanion.insert(

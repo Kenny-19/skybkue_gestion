@@ -19,6 +19,7 @@ import 'checkout_flow.dart';
 import 'hotel_supply_dialog.dart';
 import 'room_card.dart';
 import 'room_edit_dialog.dart';
+import 'sejour_actions_dialogs.dart';
 import 'today_band.dart';
 
 /// Catégorie sélectionnée dans le bandeau du jour. `null` = tout voir.
@@ -55,6 +56,17 @@ class RoomsScreen extends ConsumerWidget {
               ref.watch(upcomingReservationsProvider).valueOrNull ?? const [],
           now: DateTime.now(),
         );
+        // Les chambres libres À L'INSTANT du toucher, hors réservations du
+        // jour. Relues ici et non prises dans `rooms` : une tuile inchangée
+        // est gardée en cache, avec la liste du moment où elle a été faite.
+        List<Room> libresMaintenant({String? sauf}) => [
+              for (final r
+                  in ref.read(roomsStreamProvider).valueOrNull ?? rooms)
+                if (r.status == DbRoomStatus.libre &&
+                    r.number != sauf &&
+                    board.arriveePour(r.number) == null)
+                  r,
+            ];
         final selected = ref.watch(_taskFilterProvider);
         final visible = selected == null
             ? rooms
@@ -151,15 +163,16 @@ class RoomsScreen extends ConsumerWidget {
                       showArriveeReservation(context, ref, resa);
                     } else {
                       showCheckIn(context, ref, room,
-                          autresLibres: [
-                            for (final r in rooms)
-                              if (r.status == DbRoomStatus.libre &&
-                                  r.number != room.number &&
-                                  board.arriveePour(r.number) == null)
-                                r,
-                          ]);
+                          autresLibres: libresMaintenant(sauf: room.number));
                     }
                   },
+                  onProlonger: perms.canRooms
+                      ? () => showProlonger(context, ref, room)
+                      : null,
+                  onChanger: perms.canRooms
+                      ? () => showChangerChambre(
+                          context, ref, room, libresMaintenant())
+                      : null,
                   onCheckOut: () =>
                       confirmCheckOutWithInvoice(context, ref, room),
                   onSetStatus: (s) async {

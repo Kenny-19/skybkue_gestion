@@ -35,10 +35,17 @@ class RoomCard extends StatelessWidget {
   /// Le client attendu aujourd'hui sur cette chambre libre (réservation
   /// du jour) : la tuile l'annonce, et son action devient « Installer ».
   final String? attendu;
+
+  /// Prolonger le séjour, changer de chambre : proposés dans le menu
+  /// d'une chambre occupée seulement. Null : absents du menu.
+  final VoidCallback? onProlonger;
+  final VoidCallback? onChanger;
   const RoomCard({
     super.key,
     required this.room,
     this.attendu,
+    this.onProlonger,
+    this.onChanger,
     required this.canManage,
     required this.onCheckIn,
     required this.onCheckOut,
@@ -122,6 +129,12 @@ class RoomCard extends StatelessWidget {
                         const Spacer(),
                         _Menu(
                           canManage: canManage,
+                          onProlonger: room.status == DbRoomStatus.occupee
+                              ? onProlonger
+                              : null,
+                          onChanger: room.status == DbRoomStatus.occupee
+                              ? onChanger
+                              : null,
                           onSetStatus: onSetStatus,
                           onEdit: onEdit,
                           onDelete: onDelete,
@@ -164,11 +177,15 @@ class RoomCard extends StatelessWidget {
 /// Le menu ⋮ d'une tuile : changer le statut, éditer, supprimer.
 class _Menu extends StatelessWidget {
   final bool canManage;
+  final VoidCallback? onProlonger;
+  final VoidCallback? onChanger;
   final ValueChanged<DbRoomStatus> onSetStatus;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   const _Menu({
     required this.canManage,
+    this.onProlonger,
+    this.onChanger,
     required this.onSetStatus,
     required this.onEdit,
     required this.onDelete,
@@ -184,7 +201,11 @@ class _Menu extends StatelessWidget {
         padding: EdgeInsets.zero,
         icon: Icon(Icons.more_vert, size: 18, color: BsColors.slate),
         onSelected: (v) {
-          if (v == '__edit') {
+          if (v == '__prolonger') {
+            onProlonger?.call();
+          } else if (v == '__changer') {
+            onChanger?.call();
+          } else if (v == '__edit') {
             onEdit();
           } else if (v == '__delete') {
             onDelete();
@@ -193,6 +214,25 @@ class _Menu extends StatelessWidget {
           }
         },
         itemBuilder: (_) => [
+          // Le séjour d'abord : c'est ce que la réception cherche ici.
+          if (onProlonger != null)
+            const PopupMenuItem(
+                value: '__prolonger',
+                child: Row(children: [
+                  Icon(Icons.more_time, size: 16),
+                  SizedBox(width: 8),
+                  Flexible(child: Text('Prolonger le séjour')),
+                ])),
+          if (onChanger != null)
+            const PopupMenuItem(
+                value: '__changer',
+                child: Row(children: [
+                  Icon(Icons.swap_horiz, size: 16),
+                  SizedBox(width: 8),
+                  Flexible(child: Text('Changer de chambre')),
+                ])),
+          if (onProlonger != null || onChanger != null)
+            const PopupMenuDivider(),
           for (final s in DbRoomStatus.values)
             PopupMenuItem(
               value: s.name,
@@ -203,7 +243,7 @@ class _Menu extends StatelessWidget {
                     decoration:
                         BoxDecoration(color: s.color, shape: BoxShape.circle)),
                 const SizedBox(width: 8),
-                Text('Statut : ${s.label}'),
+                Flexible(child: Text('Statut : ${s.label}')),
               ]),
             ),
           if (canManage) ...[

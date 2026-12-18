@@ -31,6 +31,7 @@ Future<int> installerReservation({
 }) async {
   final r = resa.reservation;
   final numeros = resa.rooms.map((x) => x.roomNumber).toList();
+  await chambres.exigerLibres(numeros);
   final sejour = numeros.length > 1
       ? await chambres.groupCheckIn(
           numbers: numeros,

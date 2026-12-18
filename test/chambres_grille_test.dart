@@ -181,6 +181,32 @@ void main() {
       await fermer(t);
     });
 
+    testWidgets('réservation modifiée après l\'affichage : la version du jour',
+        (t) async {
+      await ouvrirPlan(t);
+      // Même client, une chambre de plus : la tuile 04, elle, ne change
+      // pas d'aspect.
+      await t.runAsync(() async {
+        final r = await db.select(db.reservations).getSingle();
+        await db.into(db.reservationRooms).insert(
+            ReservationRoomsCompanion.insert(
+                reservationId: r.id, roomNumber: '05', pricePerNightCents: 60000));
+        // Le flux des réservations se relance sur une écriture de la table
+        // réservations elle-même.
+        await (db.update(db.reservations)..where((x) => x.id.equals(r.id)))
+            .write(const ReservationsCompanion(note: Value('2 chambres')));
+      });
+      await laisserVenir(t);
+      await t.tap(find.byKey(const Key('tuile-04')));
+      await laisserVenir(t);
+      await t.tap(find.byKey(const Key('resa-installer')));
+      await laisserVenir(t);
+      final ch = (await t.runAsync(() => db.select(db.rooms).get()))!;
+      expect(ch.firstWhere((r) => r.number == '05').currentGuest, 'KABILA',
+          reason: 'la chambre ajoutée à la réservation est installée aussi');
+      await fermer(t);
+    });
+
     testWidgets('chambre libre sans réservation : arrivée simple', (t) async {
       await ouvrirPlan(t);
       await t.tap(find.byKey(const Key('tuile-05')));

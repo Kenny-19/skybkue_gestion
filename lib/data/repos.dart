@@ -1784,6 +1784,22 @@ class RoomsRepo {
     _ancienEnvoi(passage, [number]);
   }
 
+  /// Lève [OperationRefusee] (`CHAMBRE_OCCUPEE`) si une des chambres
+  /// [numeros] est occupée sur CE poste. Hors ligne, le serveur ne vérifie
+  /// rien : sans ce garde-fou, une arrivée écraserait le client en place.
+  Future<void> exigerLibres(List<String> numeros) async {
+    final occupee = await (_db.select(_db.rooms)
+          ..where((r) =>
+              r.number.isIn(numeros) &
+              r.status.equals(DbRoomStatus.occupee.index))
+          ..limit(1))
+        .getSingleOrNull();
+    if (occupee != null) {
+      throw OperationRefusee('CHAMBRE_OCCUPEE',
+          chambre: occupee.number, occupant: occupee.currentGuest);
+    }
+  }
+
   /// Prolonge (ou raccourcit) le séjour de la chambre [number] : nouvelle
   /// date de départ, sur la chambre et sur son séjour en cours.
   ///
@@ -1891,6 +1907,22 @@ class RoomsRepo {
                     r.stayId.equals(sejour) & r.roomNumber.equals(depuis)))
               .write(StayRoomsCompanion(
                   roomNumber: Value(vers), roomType: Value(cible.type)));
+        }
+        // Les consommations sur la note SANS lien au séjour (saisies sur
+        // un autre poste) se retrouvent par numéro de chambre au départ :
+        // elles passent dans la nouvelle chambre, sinon elles sortiraient
+        // de la facture. Celles d'avant l'arrivée (un autre client) et les
+        // ventes réglées ne bougent pas. Le serveur fait de même.
+        final arrivee = source.checkinAt;
+        if (arrivee != null) {
+          await (_db.update(_db.sales)
+                ..where((s) =>
+                    s.roomNumber.equals(depuis) &
+                    s.stayId.isNull() &
+                    s.onCredit.equals(true) &
+                    s.settledAt.isNull() &
+                    s.soldAt.isBiggerOrEqualValue(arrivee)))
+              .write(SalesCompanion(roomNumber: Value(vers)));
         }
       }),
     );

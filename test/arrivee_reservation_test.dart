@@ -6,6 +6,7 @@ import 'package:blue_sky/data/schema.dart';
 import 'package:blue_sky/features/rooms/arrivee_reservation.dart';
 import 'package:blue_sky/services/connexion_service.dart';
 import 'package:blue_sky/services/operations_service.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers.dart';
@@ -106,6 +107,23 @@ void main() {
     expect(b.status, DbRoomStatus.occupee);
     expect(a.stayGroup, isNotNull);
     expect(a.stayGroup, b.stayGroup);
+  });
+
+  test('chambre occupée sur ce poste (hors ligne) : refusé, rien écrasé',
+      () async {
+    final resa = await reserver(['04', '05']);
+    await (db.update(db.rooms)..where((r) => r.number.equals('05'))).write(
+        const RoomsCompanion(
+            status: Value(DbRoomStatus.occupee),
+            currentGuest: Value('ILUNGA')));
+    await expectLater(
+        installer(resa),
+        throwsA(isA<OperationRefusee>()
+            .having((e) => e.chambre, 'chambre', '05')
+            .having((e) => e.occupant, 'occupant', 'ILUNGA')));
+    expect((await chambre('05')).currentGuest, 'ILUNGA');
+    expect((await chambre('04')).status, DbRoomStatus.libre);
+    expect(serveur.recues, isNot(contains('chambres:arrivee')));
   });
 
   test('refus du serveur : rien n\'est installé', () async {

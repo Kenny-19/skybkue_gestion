@@ -156,6 +156,12 @@ begin
           checkin_note = null, checkin_at = null, stay_group = null,
           payer_id = null, payer_uid = null, negotiated_price_cents = null
          where number = c->>'number';
+        -- Les consommations sur la note depuis l'arrivée suivent le
+        -- client : la facture de départ les cherche par numéro de chambre.
+        update public.mirror_sales set room_number = c->>'vers'
+         where room_number = c->>'number'
+           and on_credit and settled_at is null
+           and sold_at >= r.checkin_at;
       else
         update public.mirror_rooms set status = (c->>'status')::smallint
          where number = c->>'number';

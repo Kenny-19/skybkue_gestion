@@ -59,14 +59,28 @@ class RoomsScreen extends ConsumerWidget {
         // Les chambres libres À L'INSTANT du toucher, hors réservations du
         // jour. Relues ici et non prises dans `rooms` : une tuile inchangée
         // est gardée en cache, avec la liste du moment où elle a été faite.
-        List<Room> libresMaintenant({String? sauf}) => [
-              for (final r
-                  in ref.read(roomsStreamProvider).valueOrNull ?? rooms)
-                if (r.status == DbRoomStatus.libre &&
-                    r.number != sauf &&
-                    board.arriveePour(r.number) == null)
-                  r,
-            ];
+        // Même raison pour la journée : une réservation modifiée (une
+        // chambre de plus, d'autres dates) sans changer de nom laisse la
+        // tuile identique, donc gardée — avec l'ancienne réservation.
+        List<Room> chambresMaintenant() =>
+            ref.read(roomsStreamProvider).valueOrNull ?? rooms;
+        TodayBoard journeeMaintenant() => TodayBoard.from(
+              rooms: chambresMaintenant(),
+              reservations:
+                  ref.read(upcomingReservationsProvider).valueOrNull ??
+                      const [],
+              now: DateTime.now(),
+            );
+        List<Room> libresMaintenant({String? sauf}) {
+          final jour = journeeMaintenant();
+          return [
+            for (final r in chambresMaintenant())
+              if (r.status == DbRoomStatus.libre &&
+                  r.number != sauf &&
+                  jour.arriveePour(r.number) == null)
+                r,
+          ];
+        }
         final selected = ref.watch(_taskFilterProvider);
         final visible = selected == null
             ? rooms
@@ -158,7 +172,8 @@ class RoomsScreen extends ConsumerWidget {
                   // Un client attendu sur cette chambre : on l'installe, sans
                   // rien ressaisir. Sinon, l'arrivée simple.
                   onCheckIn: () {
-                    final resa = board.arriveePour(room.number);
+                    final resa =
+                        journeeMaintenant().arriveePour(room.number);
                     if (resa != null) {
                       showArriveeReservation(context, ref, resa);
                     } else {

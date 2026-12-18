@@ -171,6 +171,36 @@ void main() {
     expect(dues, hasLength(1));
   });
 
+  test('les consommations d\'un autre poste (sans séjour) suivent aussi',
+      () async {
+    final sejour = await chambres.checkIn('15', 'MUFUNGWA', depart);
+    final arrivee = (await chambre('15')).checkinAt!;
+    Future<int> vente(DateTime quand, {bool reglee = false}) =>
+        db.into(db.sales).insert(SalesCompanion.insert(
+              soldAt: quand,
+              payment: DbPayment.values.first,
+              onCredit: const Value(true),
+              settledAt: Value(reglee ? quand : null),
+              roomNumber: const Value('15'),
+            ));
+    // Bar, autre poste : sur la note de la 15, sans lien au séjour.
+    final bar = await vente(arrivee.add(const Duration(hours: 1)));
+    // Déjà réglée, et une dette d'un client d'avant : elles restent.
+    final reglee =
+        await vente(arrivee.add(const Duration(hours: 2)), reglee: true);
+    final avant = await vente(arrivee.subtract(const Duration(days: 3)));
+    await chambres.changerDeChambre('15', '16');
+    final dues = await SalesRepo(db).unpaidForStay(
+        sejourId: sejour, roomNumbers: ['16'], since: arrivee);
+    expect(dues.map((v) => v.sale.id), [bar]);
+    Future<String?> chambreDe(int id) async =>
+        (await (db.select(db.sales)..where((s) => s.id.equals(id)))
+                .getSingle())
+            .roomNumber;
+    expect(await chambreDe(reglee), '15');
+    expect(await chambreDe(avant), '15');
+  });
+
   test('serveur pas à jour : fait sur le poste, sans erreur', () async {
     await chambres.checkIn('15', 'MUFUNGWA', depart);
     serveur.ancien = true;

@@ -1784,6 +1784,113 @@ class RoomsRepo {
     _ancienEnvoi(passage, [number]);
   }
 
+  /// Prolonge (ou raccourcit) le séjour de la chambre [number] : nouvelle
+  /// date de départ, sur la chambre et sur son séjour en cours.
+  ///
+  /// EN LIGNE D'ABORD : le serveur vérifie que c'est bien ce client (même
+  /// heure d'arrivée) ; sinon [OperationRefusee] (`PAS_OCCUPEE`).
+  Future<void> prolonger(String number, DateTime nouveauDepart) async {
+    final chambre = await (_db.select(_db.rooms)
+          ..where((r) => r.number.equals(number)))
+        .getSingle();
+    final (_, passage) = await _ops.executer(
+      type: 'chambres:prolonger',
+      libelle: 'Séjour de ${chambre.currentGuest ?? 'client'} prolongé, '
+          'chambre $number',
+      chambres: [number],
+      payload: {
+        'chambres': [
+          {
+            'number': number,
+            'checkin_at': isoServeurOuNull(chambre.checkinAt),
+            'checkout_date': isoServeur(nouveauDepart),
+          }
+        ],
+      },
+      appliquer: () => _db.transaction(() async {
+        await (_db.update(_db.rooms)..where((r) => r.number.equals(number)))
+            .write(RoomsCompanion(checkoutDate: Value(nouveauDepart)));
+        final sejour = chambre.currentStayId;
+        if (sejour != null) {
+          await (_db.update(_db.stays)..where((s) => s.id.equals(sejour)))
+              .write(StaysCompanion(checkoutAt: Value(nouveauDepart)));
+          await (_db.update(_db.stayRooms)
+                ..where((r) =>
+                    r.stayId.equals(sejour) & r.roomNumber.equals(number)))
+              .write(StayRoomsCompanion(checkoutAt: Value(nouveauDepart)));
+        }
+      }),
+    );
+    _ancienEnvoi(passage, [number]);
+  }
+
+  /// Déplace le client de la chambre [depuis] vers la chambre libre
+  /// [vers]. Tout le suit : nom, séjour, heure d'arrivée, date de départ,
+  /// société, tarif négocié, note, groupe. L'ancienne chambre passe « à
+  /// nettoyer ». Le tarif de [vers] vaut pour tout le séjour : la facture
+  /// se calcule d'après la chambre au moment du départ.
+  ///
+  /// EN LIGNE D'ABORD : le serveur refuse si [vers] n'est plus libre
+  /// (`CHAMBRE_PAS_LIBRE`) ou si le client n'est plus dans [depuis].
+  Future<void> changerDeChambre(String depuis, String vers) async {
+    final source = await (_db.select(_db.rooms)
+          ..where((r) => r.number.equals(depuis)))
+        .getSingle();
+    final cible = await (_db.select(_db.rooms)
+          ..where((r) => r.number.equals(vers)))
+        .getSingle();
+    final (_, passage) = await _ops.executer(
+      type: 'chambres:changer',
+      libelle: '${source.currentGuest ?? 'Client'} passe de la chambre '
+          '$depuis à la chambre $vers',
+      chambres: [depuis, vers],
+      payload: {
+        'chambres': [
+          {
+            'number': depuis,
+            'checkin_at': isoServeurOuNull(source.checkinAt),
+            'vers': vers,
+          }
+        ],
+      },
+      appliquer: () => _db.transaction(() async {
+        await (_db.update(_db.rooms)..where((r) => r.number.equals(vers)))
+            .write(RoomsCompanion(
+          status: const Value(DbRoomStatus.occupee),
+          currentGuest: Value(source.currentGuest),
+          checkoutDate: Value(source.checkoutDate),
+          checkinNote: Value(source.checkinNote),
+          checkinAt: Value(source.checkinAt),
+          stayGroup: Value(source.stayGroup),
+          payerId: Value(source.payerId),
+          negotiatedPriceCents: Value(source.negotiatedPriceCents),
+          currentStayId: Value(source.currentStayId),
+        ));
+        await (_db.update(_db.rooms)..where((r) => r.number.equals(depuis)))
+            .write(const RoomsCompanion(
+          status: Value(DbRoomStatus.nettoyage),
+          currentGuest: Value(null),
+          checkoutDate: Value(null),
+          checkinNote: Value(null),
+          checkinAt: Value(null),
+          stayGroup: Value(null),
+          payerId: Value(null),
+          negotiatedPriceCents: Value(null),
+          currentStayId: Value(null),
+        ));
+        final sejour = source.currentStayId;
+        if (sejour != null) {
+          await (_db.update(_db.stayRooms)
+                ..where((r) =>
+                    r.stayId.equals(sejour) & r.roomNumber.equals(depuis)))
+              .write(StayRoomsCompanion(
+                  roomNumber: Value(vers), roomType: Value(cible.type)));
+        }
+      }),
+    );
+    _ancienEnvoi(passage, [depuis, vers]);
+  }
+
   /// Nettoyage terminé, maintenance… Une chambre OCCUPÉE ne change pas
   /// de statut par ce chemin : c'est le départ qui la libère.
   Future<void> setStatus(String number, DbRoomStatus status) async {

@@ -100,4 +100,121 @@ void main() {
     await laisserVenir();
     await tester.runAsync(db.close);
   });
+
+  group('réservation du jour sur le plan', () {
+    late AppDatabase db;
+
+    Future<void> laisserVenir(WidgetTester t) async {
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    Future<void> ouvrirPlan(WidgetTester t) async {
+      t.view.physicalSize = const Size(1280, 860);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      db = newTestDb();
+      await t.runAsync(() async {
+        for (final n in ['04', '05']) {
+          await db.into(db.rooms).insert(RoomsCompanion.insert(
+              number: n,
+              type: 'Standard',
+              pricePerNightCents: 60000,
+              status: DbRoomStatus.libre));
+        }
+        final id = await db.into(db.reservations).insert(
+            ReservationsCompanion.insert(
+                reservationNumber: 'R-1',
+                checkinDate: DateTime.now(),
+                checkoutDate: DateTime.now().add(const Duration(days: 2)),
+                guestFullName: 'KABILA'));
+        await db.into(db.reservationRooms).insert(
+            ReservationRoomsCompanion.insert(
+                reservationId: id, roomNumber: '04', pricePerNightCents: 60000));
+      });
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          dbProvider.overrideWithValue(db),
+          permsProvider.overrideWithValue(const Perms(DbUserRole.superAdmin)),
+        ],
+        child: MaterialApp(
+          theme: buildBlueSkyTheme(),
+          home: const Scaffold(body: RoomsScreen()),
+        ),
+      ));
+      await laisserVenir(t);
+    }
+
+    Future<void> fermer(WidgetTester t) async {
+      await t.pumpWidget(const SizedBox());
+      await laisserVenir(t);
+      await t.runAsync(db.close);
+    }
+
+    testWidgets('la chambre réservée montre le client attendu', (t) async {
+      await ouvrirPlan(t);
+      expect(find.text('Attendu : KABILA'), findsOneWidget);
+      expect(find.text('Installer'), findsOneWidget);
+      await fermer(t);
+    });
+
+    testWidgets('toucher la chambre réservée installe la réservation',
+        (t) async {
+      await ouvrirPlan(t);
+      await t.tap(find.byKey(const Key('tuile-04')));
+      await laisserVenir(t);
+      // Double clic : une seule arrivée.
+      await t.tap(find.byKey(const Key('resa-installer')));
+      await t.tap(find.byKey(const Key('resa-installer')),
+          warnIfMissed: false);
+      await laisserVenir(t);
+      final c = (await t.runAsync(() => (db.select(db.rooms)
+            ..where((r) => r.number.equals('04')))
+          .getSingle()))!;
+      expect(c.currentGuest, 'KABILA');
+      final r = (await t.runAsync(() => db.select(db.reservations).getSingle()))!;
+      expect(r.status, DbReservationStatus.checkedIn);
+      expect((await t.runAsync(() => db.select(db.stays).get()))!, hasLength(1));
+      await fermer(t);
+    });
+
+    testWidgets('réservation modifiée après l\'affichage : la version du jour',
+        (t) async {
+      await ouvrirPlan(t);
+      // Même client, une chambre de plus : la tuile 04, elle, ne change
+      // pas d'aspect.
+      await t.runAsync(() async {
+        final r = await db.select(db.reservations).getSingle();
+        await db.into(db.reservationRooms).insert(
+            ReservationRoomsCompanion.insert(
+                reservationId: r.id, roomNumber: '05', pricePerNightCents: 60000));
+        // Le flux des réservations se relance sur une écriture de la table
+        // réservations elle-même.
+        await (db.update(db.reservations)..where((x) => x.id.equals(r.id)))
+            .write(const ReservationsCompanion(note: Value('2 chambres')));
+      });
+      await laisserVenir(t);
+      await t.tap(find.byKey(const Key('tuile-04')));
+      await laisserVenir(t);
+      await t.tap(find.byKey(const Key('resa-installer')));
+      await laisserVenir(t);
+      final ch = (await t.runAsync(() => db.select(db.rooms).get()))!;
+      expect(ch.firstWhere((r) => r.number == '05').currentGuest, 'KABILA',
+          reason: 'la chambre ajoutée à la réservation est installée aussi');
+      await fermer(t);
+    });
+
+    testWidgets('chambre libre sans réservation : arrivée simple', (t) async {
+      await ouvrirPlan(t);
+      await t.tap(find.byKey(const Key('tuile-05')));
+      await laisserVenir(t);
+      expect(find.byKey(const Key('arrivee-enregistrer')), findsOneWidget);
+      await t.tap(find.text('Annuler'));
+      await laisserVenir(t);
+      await fermer(t);
+    });
+  });
 }

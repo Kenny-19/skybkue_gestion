@@ -25,7 +25,7 @@ void main() {
     }
   }
 
-  Future<void> ouvrir(WidgetTester t) async {
+  Future<void> ouvrir(WidgetTester t, {bool deuxChambres = false}) async {
     t.view.physicalSize = const Size(1366, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -36,14 +36,24 @@ void main() {
         pricePerNightCents: 82800,
         priceUsdCents: const Value(3600),
         status: DbRoomStatus.libre)));
-    final room = (await t.runAsync(() => db.select(db.rooms).getSingle()))!;
+    if (deuxChambres) {
+      await t.runAsync(() => db.into(db.rooms).insert(RoomsCompanion.insert(
+          number: '03',
+          type: 'Suite',
+          pricePerNightCents: 120000,
+          priceUsdCents: const Value(5200),
+          status: DbRoomStatus.libre)));
+    }
+    final chambres = (await t.runAsync(() => db.select(db.rooms).get()))!;
+    final room = chambres.firstWhere((r) => r.number == '02');
+    final autres = chambres.where((r) => r.number != '02').toList();
     await t.pumpWidget(ProviderScope(
       overrides: [dbProvider.overrideWithValue(db)],
       child: MaterialApp(
         home: Scaffold(
           body: Consumer(
             builder: (context, ref, _) => TextButton(
-              onPressed: () => showCheckIn(context, ref, room),
+              onPressed: () => showCheckIn(context, ref, room, autresLibres: autres),
               child: const Text('ouvrir'),
             ),
           ),
@@ -94,6 +104,43 @@ void main() {
         (j3.year, j3.month, j3.day));
     expect(find.byKey(const Key('arrivee-enregistrer')), findsNothing,
         reason: 'la fenêtre se ferme');
+    await fermer(t);
+  });
+
+  testWidgets('sans chambre ajoutée : arrivée simple, hors groupe',
+      (t) async {
+    await ouvrir(t, deuxChambres: true);
+    await t.enterText(find.byType(TextField).first, 'MUFUNGWA');
+    await attendre(t);
+    await t.tap(find.byKey(const Key('arrivee-enregistrer')));
+    await attendre(t);
+    final ch = (await t.runAsync(() => db.select(db.rooms).get()))!;
+    final c02 = ch.firstWhere((r) => r.number == '02');
+    expect(c02.status, DbRoomStatus.occupee);
+    expect(c02.stayGroup, isNull);
+    expect(ch.firstWhere((r) => r.number == '03').status, DbRoomStatus.libre);
+    await fermer(t);
+  });
+
+  testWidgets('ajouter une chambre fait une arrivée groupée', (t) async {
+    await ouvrir(t, deuxChambres: true);
+    await t.enterText(find.byType(TextField).first, 'SOCIETE KAT');
+    await t.tap(find.byKey(const Key('arrivee-ajouter-chambre')));
+    await attendre(t);
+    await t.tap(find.byKey(const Key('arrivee-chambre-03')));
+    await attendre(t);
+    expect(find.textContaining("Enregistrer l'arrivée · 2 chambres"),
+        findsOneWidget);
+    await t.tap(find.byKey(const Key('arrivee-enregistrer')));
+    await attendre(t);
+    final ch = (await t.runAsync(() => db.select(db.rooms).get()))!;
+    final c02 = ch.firstWhere((r) => r.number == '02');
+    final c03 = ch.firstWhere((r) => r.number == '03');
+    expect(c02.currentGuest, 'SOCIETE KAT');
+    expect(c03.currentGuest, 'SOCIETE KAT');
+    expect(c02.stayGroup, isNotNull);
+    expect(c02.stayGroup, c03.stayGroup);
+    expect(find.byKey(const Key('arrivee-enregistrer')), findsNothing);
     await fermer(t);
   });
 }

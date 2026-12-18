@@ -13,11 +13,13 @@ import '../../data/schema.dart';
 import 'today_board.dart';
 import '../../shell/app_shell.dart';
 import '../../theme/tokens.dart';
+import 'arrivee_reservation.dart';
 import 'checkin_dialogs.dart';
 import 'checkout_flow.dart';
 import 'hotel_supply_dialog.dart';
 import 'room_card.dart';
 import 'room_edit_dialog.dart';
+import 'sejour_actions_dialogs.dart';
 import 'today_band.dart';
 
 /// Catégorie sélectionnée dans le bandeau du jour. `null` = tout voir.
@@ -54,6 +56,31 @@ class RoomsScreen extends ConsumerWidget {
               ref.watch(upcomingReservationsProvider).valueOrNull ?? const [],
           now: DateTime.now(),
         );
+        // Les chambres libres À L'INSTANT du toucher, hors réservations du
+        // jour. Relues ici et non prises dans `rooms` : une tuile inchangée
+        // est gardée en cache, avec la liste du moment où elle a été faite.
+        // Même raison pour la journée : une réservation modifiée (une
+        // chambre de plus, d'autres dates) sans changer de nom laisse la
+        // tuile identique, donc gardée — avec l'ancienne réservation.
+        List<Room> chambresMaintenant() =>
+            ref.read(roomsStreamProvider).valueOrNull ?? rooms;
+        TodayBoard journeeMaintenant() => TodayBoard.from(
+              rooms: chambresMaintenant(),
+              reservations:
+                  ref.read(upcomingReservationsProvider).valueOrNull ??
+                      const [],
+              now: DateTime.now(),
+            );
+        List<Room> libresMaintenant({String? sauf}) {
+          final jour = journeeMaintenant();
+          return [
+            for (final r in chambresMaintenant())
+              if (r.status == DbRoomStatus.libre &&
+                  r.number != sauf &&
+                  jour.arriveePour(r.number) == null)
+                r,
+          ];
+        }
         final selected = ref.watch(_taskFilterProvider);
         final visible = selected == null
             ? rooms
@@ -73,23 +100,12 @@ class RoomsScreen extends ConsumerWidget {
                 title: "Plan d'occupation",
                 subtitle:
                     '${counts[DbRoomStatus.occupee]} occupées · ${counts[DbRoomStatus.libre]} libres · ${counts[DbRoomStatus.nettoyage]} en nettoyage',
-                // Une seule action en vue : l'arrivée groupée. Le reste
-                // (ravitaillement, nouvelle chambre) passe dans ⋯ : la
-                // réception les utilise rarement, et trois boutons en
-                // tête d'écran se disputaient l'attention.
+                // Aucun bouton en tête : tout part des tuiles (l'arrivée
+                // groupée est dans l'arrivée, « + Ajouter une chambre »).
+                // Les actions rares (ravitaillement, nouvelle chambre)
+                // sont dans ⋯.
                 actions: [
-                  if (perms.canRooms)
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.group_add, size: 16),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: BsColors.sky,
-                        side: BorderSide(color: BsColors.sky),
-                      ),
-                      onPressed: () => showGroupCheckIn(context, ref, rooms),
-                      label: const Text('Arrivée groupée'),
-                    ),
                   if (perms.canRooms || perms.canEditRooms) ...[
-                    const SizedBox(width: 4),
                     PopupMenuButton<String>(
                       key: const Key('chambres-plus'),
                       tooltip: "Plus d'actions",
@@ -143,10 +159,35 @@ class RoomsScreen extends ConsumerWidget {
               sliver: _GrilleChambres(
                 chambres: visible,
                 canManage: perms.canEditRooms,
+                attendus: {
+                  for (final r in board.arrivees)
+                    for (final c in r.rooms)
+                      c.roomNumber: r.reservation.guestFullName,
+                },
                 carte: (room) => RoomCard(
                   room: room,
                   canManage: perms.canEditRooms,
-                  onCheckIn: () => showCheckIn(context, ref, room),
+                  attendu:
+                      board.arriveePour(room.number)?.reservation.guestFullName,
+                  // Un client attendu sur cette chambre : on l'installe, sans
+                  // rien ressaisir. Sinon, l'arrivée simple.
+                  onCheckIn: () {
+                    final resa =
+                        journeeMaintenant().arriveePour(room.number);
+                    if (resa != null) {
+                      showArriveeReservation(context, ref, resa);
+                    } else {
+                      showCheckIn(context, ref, room,
+                          autresLibres: libresMaintenant(sauf: room.number));
+                    }
+                  },
+                  onProlonger: perms.canRooms
+                      ? () => showProlonger(context, ref, room)
+                      : null,
+                  onChanger: perms.canRooms
+                      ? () => showChangerChambre(
+                          context, ref, room, libresMaintenant())
+                      : null,
                   onCheckOut: () =>
                       confirmCheckOutWithInvoice(context, ref, room),
                   onSetStatus: (s) async {
@@ -184,10 +225,16 @@ class _GrilleChambres extends StatefulWidget {
   final bool canManage;
   final Widget Function(Room) carte;
 
+  /// Chambre → client attendu aujourd'hui. Fait partie de la clé du
+  /// cache : une réservation qui arrive change la tuile sans que la
+  /// chambre, elle, ait bougé.
+  final Map<String, String> attendus;
+
   const _GrilleChambres({
     required this.chambres,
     required this.canManage,
     required this.carte,
+    this.attendus = const {},
   });
 
   @override
@@ -195,7 +242,7 @@ class _GrilleChambres extends StatefulWidget {
 }
 
 class _GrilleChambresState extends State<_GrilleChambres> {
-  final _cartes = <String, (Room, bool, DateTime, Widget)>{};
+  final _cartes = <String, (Room, bool, DateTime, String?, Widget)>{};
 
   Widget _carte(Room room, DateTime jour) {
     final deja = _cartes[room.number];
@@ -205,14 +252,16 @@ class _GrilleChambresState extends State<_GrilleChambres> {
     if (deja != null &&
         deja.$1 == room &&
         deja.$2 == widget.canManage &&
-        deja.$3 == jour) {
-      return deja.$4;
+        deja.$3 == jour &&
+        deja.$4 == widget.attendus[room.number]) {
+      return deja.$5;
     }
     final carte = KeyedSubtree(
       key: ValueKey(room.number),
       child: widget.carte(room),
     );
-    _cartes[room.number] = (room, widget.canManage, jour, carte);
+    _cartes[room.number] =
+        (room, widget.canManage, jour, widget.attendus[room.number], carte);
     return carte;
   }
 

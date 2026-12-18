@@ -89,6 +89,7 @@ TodayBoard _board({
     TodayBoard.from(rooms: rooms, reservations: resas, now: now ?? _now);
 
 void main() {
+  _arriveePourTests();
   group('Arrivées du jour', () {
     test('une réservation qui commence aujourd\'hui est attendue', () {
       final b = _board(resas: [_resa('Mwamba', checkin: _jour(15))]);
@@ -251,6 +252,37 @@ void main() {
         expect(t.emptyLabel, isNotEmpty);
         expect(t.label, isNotEmpty);
       }
+    });
+  });
+}
+
+void _arriveePourTests() {
+  group('arriveePour (le plan installe la réservation)', () {
+    test('une chambre réservée aujourd\'hui donne sa réservation', () {
+      final b = _board(resas: [
+        _resa('Kabila', checkin: _jour(15), rooms: ['04', '05'])
+      ]);
+      expect(b.arriveePour('04')?.reservation.guestFullName, 'Kabila');
+      expect(b.arriveePour('05')?.reservation.guestFullName, 'Kabila');
+    });
+
+    test('une chambre sans réservation du jour : rien', () {
+      final b = _board(resas: [
+        _resa('Kabila', checkin: _jour(15), rooms: ['04']),
+        _resa('Demain', checkin: _jour(16), rooms: ['05']),
+      ]);
+      expect(b.arriveePour('05'), isNull);
+      expect(b.arriveePour('06'), isNull);
+    });
+
+    test('une réservation déjà arrivée n\'est plus proposée', () {
+      final b = _board(resas: [
+        _resa('Kabila',
+            checkin: _jour(15),
+            rooms: ['04'],
+            status: DbReservationStatus.checkedIn)
+      ]);
+      expect(b.arriveePour('04'), isNull);
     });
   });
 }

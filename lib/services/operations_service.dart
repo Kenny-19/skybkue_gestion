@@ -49,6 +49,10 @@ String decrireRefus(String motif, {String? chambre, String? occupant}) {
     'AUTRE_OCCUPANT' => '$ch est occupée$qui, pas par ce client : '
         'son départ a sans doute déjà été fait sur un autre poste.',
     'CHAMBRE_INCONNUE' => "$ch n'existe pas sur le serveur.",
+    'CHAMBRE_PAS_LIBRE' =>
+      "$ch n'est plus libre$qui (prise sur un autre poste).",
+    'PAS_OCCUPEE' => "$ch n'est plus occupée par ce client : "
+        'son départ a sans doute été fait sur un autre poste.',
     'CHAMBRE_RESERVEE' =>
       '$ch est déjà réservée$qui sur une partie de ces dates '
           '(réservation prise sur un autre poste, ou déjà enregistrée).',
@@ -265,6 +269,24 @@ class OperationsService {
             break;
           }
           // Serveur pas encore à jour : on attend, sans compter d'échec.
+          // Ce type-là seulement est inconnu du serveur (prolonger,
+          // changer de chambre avant le script de décembre 2026) : déjà
+          // fait ici, il part par le miroir, et la file continue — sinon
+          // il bloquerait toutes les arrivées derrière lui.
+          if (e.toString().contains('OPERATION_INCONNUE')) {
+            await (_db.update(_db.operations)
+                  ..where((x) => x.opId.equals(o.opId)))
+                .write(OperationsCompanion(
+                    envoyeeLe: Value(Horloge.maintenant()),
+                    lastError: const Value(null)));
+            await _liberer(o);
+            if (_appelTest == null) {
+              for (final n in chambresDe(o)) {
+                unawaited(MirrorService.pushRoomByNumber(n));
+              }
+            }
+            continue;
+          }
           if (_estFonctionAbsente(e)) break;
           if (ConnexionService.estUneCoupure(e)) {
             _cx.signalerHorsLigne();
@@ -316,7 +338,9 @@ class OperationsService {
       final p = jsonDecode(o.payload) as Map;
       return [
         for (final c in (p['chambres'] as List? ?? const []))
-          (c as Map)['number'] as String
+          // `vers` : la chambre d'arrivée d'un changement de chambre.
+          for (final k in ['number', 'vers'])
+            if ((c as Map)[k] is String) c[k] as String
       ];
     } catch (_) {
       return const [];
@@ -346,14 +370,25 @@ class OperationsService {
       e.toString().contains('SESSION_INVALIDE');
 
   /// Fonction serveur inconnue : script SQL pas encore passé.
+  ///
+  /// `OPERATION_INCONNUE` : la fonction existe, mais pas encore ce type
+  /// d'opération (prolonger, changer de chambre : script de décembre 2026
+  /// pas encore passé). Même traitement : fait sur ce poste.
   static bool _estFonctionAbsente(Object e) =>
-      e is PostgrestException && (e.code == 'PGRST202' || e.code == '42883');
+      (e is PostgrestException &&
+          (e.code == 'PGRST202' || e.code == '42883')) ||
+      e.toString().contains('OPERATION_INCONNUE');
 
   static Future<Map<String, dynamic>> _appelServeur(String type,
       Map<String, dynamic> payload, String opId, String session) async {
     final c = Supabase.instance.client;
     final (fonction, params) = switch (type) {
-      'chambres:arrivee' || 'chambres:depart' || 'chambres:statut' => (
+      'chambres:arrivee' ||
+      'chambres:depart' ||
+      'chambres:statut' ||
+      'chambres:prolonger' ||
+      'chambres:changer' =>
+        (
           'bs_chambres_operer',
           {
             'p_session': session,

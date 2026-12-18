@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/user_error.dart';
 import '../../core/temps.dart';
 import '../../data/providers.dart';
 import '../../data/repos.dart';
@@ -48,8 +49,8 @@ Future<int> installerReservation({
           payerId: r.payerId,
         );
   // Fidélité : une visite par chambre, comme l'arrivée groupée.
-  final client =
-      await clients.findOrCreate(fullName: r.guestFullName, phone: r.guestPhone);
+  final client = await clients.findOrCreate(
+      fullName: r.guestFullName, phone: r.guestPhone);
   for (var i = 0; i < numeros.length; i++) {
     await clients.recordVisit(client.id);
   }
@@ -85,7 +86,8 @@ void showArriveeReservation(
           if (context.mounted) signalerRefus(context, e);
           setSt(() => busy = false);
           return;
-        } catch (e) {
+        } catch (e, st) {
+          signalerErreur(e, st, 'arrivée réservée ${r.guestFullName}');
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 backgroundColor: BsColors.danger,
@@ -120,7 +122,8 @@ void showArriveeReservation(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('ARRIVÉE RÉSERVÉE · CHAMBRE${resa.rooms.length > 1 ? 'S' : ''} $numeros',
+                Text(
+                    'ARRIVÉE RÉSERVÉE · CHAMBRE${resa.rooms.length > 1 ? 'S' : ''} $numeros',
                     style: BsType.eyebrow(color: BsColors.sky)),
                 const SizedBox(height: 8),
                 Text(r.guestFullName,
@@ -128,11 +131,13 @@ void showArriveeReservation(
                 const SizedBox(height: 12),
                 if (r.guestPhone != null && r.guestPhone!.isNotEmpty)
                   ligne(Icons.phone_outlined, r.guestPhone!),
-                ligne(Icons.calendar_today,
+                ligne(
+                    Icons.calendar_today,
                     'Départ ${jour.format(aLubumbashi(r.checkoutDate))} · '
                     '$nuits nuit${nuits > 1 ? 's' : ''}'),
                 if (r.payerId != null)
-                  ligne(Icons.business_outlined, 'Pris en charge par une société'),
+                  ligne(Icons.business_outlined,
+                      'Pris en charge par une société'),
                 if (r.note != null && r.note!.isNotEmpty)
                   ligne(Icons.sticky_note_2_outlined, r.note!),
                 const SizedBox(height: 16),

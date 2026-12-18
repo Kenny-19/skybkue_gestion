@@ -14,7 +14,8 @@
 // v3 — passe de soin : couleurs unifiées, emoji retirés, chiffres
 //      alignés (16 sept. 2026).
 // v8 — carte Vigilance, dettes de toutes périodes (1er déc. 2026).
-const CACHE = 'skyblue-v8';
+// v9 — session présentée à chaque lecture : tables fermées (14 déc. 2026).
+const CACHE = 'skyblue-v9';
 const CORE = [
   './',
   './index.html',

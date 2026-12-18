@@ -223,7 +223,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Facture $ticket supprimée')),
       );
-    } catch (e) {
+    } catch (e, st) {
+      signalerErreur(e, st, 'suppression facture');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Suppression impossible : $e')),
@@ -335,7 +336,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   : 'Échec : ${res.error}',
               style: BsType.body(13, w: FontWeight.w600, color: Colors.white)),
         ));
-      } catch (e) {
+      } catch (e, st) {
+        signalerErreur(e, st, 'envoi rapport à Pamela');
         scaffold.clearSnackBars();
         scaffold.showSnackBar(SnackBar(
           backgroundColor: BsColors.danger,

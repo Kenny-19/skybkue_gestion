@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/refus.dart';
 import '../../services/operations_service.dart';
 
+import '../../core/user_error.dart';
 import '../../core/discount.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
@@ -91,7 +92,8 @@ void showCheckIn(BuildContext ctx, WidgetRef ref, Room room,
           if (context.mounted) signalerRefus(context, e);
           setSt(() => busy = false);
           return;
-        } catch (e) {
+        } catch (e, st) {
+          signalerErreur(e, st, 'arrivée chambre ${room.number}');
           // Jamais un écran muet : le 2 décembre, une erreur ici ne
           // montrait rien, et la réception recommençait l'arrivée.
           if (context.mounted) {

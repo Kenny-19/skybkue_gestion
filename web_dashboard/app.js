@@ -5,7 +5,51 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 const cfg = window.SKYBLUE_CONFIG;
-const supa = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+
+// ── Client Supabase ────────────────────────────────────────────────────
+//
+// Les tables du serveur exigent une session (sql/2026_12_tables_fermees.sql) :
+// chaque requête présente le jeton reçu de bs_session_ouvrir dans
+// l'en-tête `x-bs-session`. Sans lui, le serveur refuse avec
+// SESSION_REQUISE — on revient alors à l'écran de connexion.
+//
+// Avant connexion, le client « nu » ne sert qu'à bs_session_ouvrir.
+function creerClient(token) {
+  const options = {
+    auth: { persistSession: false, autoRefreshToken: false },
+  };
+  if (token) {
+    options.global = {
+      headers: { 'x-bs-session': token },
+      fetch: async (...args) => {
+        const res = await fetch(...args);
+        if (!res.ok && (res.status === 401 || res.status === 403)) {
+          try {
+            const corps = await res.clone().text();
+            if (corps.includes('SESSION_REQUISE')) sessionExpiree();
+          } catch (_) {}
+        }
+        return res;
+      },
+    };
+  }
+  return window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, options);
+}
+let supa = creerClient(null);
+
+let sessionExpireeEnCours = false;
+function sessionExpiree() {
+  if (sessionExpireeEnCours) return;
+  sessionExpireeEnCours = true;
+  clearSession();
+  showLogin();
+  const errBox = document.getElementById('login-error');
+  if (errBox) {
+    errBox.textContent = 'Session expirée. Reconnecte-toi.';
+    errBox.classList.remove('hidden');
+  }
+  setTimeout(() => { sessionExpireeEnCours = false; }, 2000);
+}
 
 // Rôles Flutter (uniquement pour afficher le libellé des serveurs dans
 // la liste des ventes récentes — pas pour l'auth).
@@ -152,6 +196,7 @@ let revenueChart = null;
 
 function showLogin() {
   currentUser = null;
+  supa = creerClient(null);
   dashboard.classList.add('hidden');
   loginScreen.classList.remove('hidden');
   if (refreshTimer) {
@@ -161,6 +206,8 @@ function showLogin() {
 }
 function showDashboard(user) {
   currentUser = user;
+  // Toutes les lectures qui suivent présentent la session de ce compte.
+  supa = creerClient(user.token);
   loginScreen.classList.add('hidden');
   dashboard.classList.remove('hidden');
   document.getElementById('user-name').textContent = user.fullName;
@@ -1583,7 +1630,9 @@ function escapeHtml(s) {
 
 // ── Auto-connect si session valide ─────────────────────────────────────
 const existing = loadSession();
-if (existing) {
+// Une session gardée d'avant les jetons ne vaut plus rien : le serveur
+// refuserait chaque lecture.
+if (existing && existing.user && existing.user.token) {
   showDashboard(existing.user);
 } else {
   showLogin();

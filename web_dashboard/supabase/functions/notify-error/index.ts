@@ -93,7 +93,19 @@ Deno.serve(async (req) => {
       }
     }
 
-    const lignes = [
+    // Le bilan du matin (sql/2026_12_bilan_du_matin.sql) n'est pas une
+    // panne : son titre (« ✅ Bilan du … : tout va bien ») fait le sujet,
+    // et le texte est envoyé tel quel.
+    const estBilan = record.platform === 'bilan';
+    const sujet = estBilan
+      ? `Skyblue — ${contexte}`
+      : `⚠ Skyblue — ${poste} — ${contexte}`;
+
+    const lignes = estBilan ? [
+      String(record.message ?? '—'),
+      '',
+      String(record.stack ?? ''),
+    ] : [
       `Poste : ${poste}`,
       `Contexte : ${contexte}`,
       `Version : ${record.app_version ?? '—'}`,
@@ -106,7 +118,9 @@ Deno.serve(async (req) => {
       `Les répétitions de cette erreur sur ce poste ne seront pas signalées `
         + `pendant une heure (elles restent dans la table error_logs).`,
       '',
-      'Stack :',
+      // Depuis la 0.0.39 : contexte du poste et dernières actions, puis
+      // la pile d'appels (cf. lib/services/fil_actions.dart).
+      'Contexte, dernières actions et pile :',
       String(record.stack ?? '—'),
     ];
 
@@ -121,7 +135,7 @@ Deno.serve(async (req) => {
         to: ALERT_EMAIL_TO,
         // Le poste dans le sujet : on sait d'où vient la panne sans
         // ouvrir l'e-mail.
-        subject: `⚠ Skyblue — ${poste} — ${contexte}`,
+        subject: sujet,
         text: lignes.join('\n'),
       }),
     });

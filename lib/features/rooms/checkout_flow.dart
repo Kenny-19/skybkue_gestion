@@ -3,6 +3,7 @@ import 'dart:convert' show jsonEncode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../widgets/refus.dart';
+import '../../services/fil_actions.dart';
 import '../../services/operations_service.dart';
 
 import '../../core/auth.dart';
@@ -328,6 +329,11 @@ Future<void> confirmCheckOutWithInvoice(
         .read(staysRepoProvider)
         .libererSansFacture(sejourId: room.currentStayId, chambres: targets);
   }
+
+  FilActions.noter(
+      'hôtel',
+      'départ chambre(s) ${targets.map((r) => r.number).join(', ')} '
+          '${sansFacture ? 'SANS facture' : 'avec facture'}');
 
   // Libère les chambres facturées. Un refus du serveur (départ déjà fait
   // sur un autre poste, chambre reprise depuis) n'annule pas la facture,

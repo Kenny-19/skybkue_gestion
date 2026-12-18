@@ -210,6 +210,17 @@ UserError handleError(Object error, StackTrace? stack, {String? context}) {
   return described;
 }
 
+/// Pour un écran qui affiche l'erreur à sa façon : la rapporter quand
+/// même, sans rien changer à ce qu'il montre.
+///
+/// Avant, plusieurs écrans montraient « Échec : … » sans rien envoyer. Le
+/// 2 décembre 2026, l'arrivée qui plantait à la réception n'a laissé
+/// aucune trace au serveur : sa cause n'a jamais été trouvée.
+void signalerErreur(Object error, StackTrace stack, String context) {
+  unawaited(reportIfNeeded(describeError(error), error, stack,
+      context: context));
+}
+
 bool _contient(String texte, List<String> motifs) {
   final t = texte.toLowerCase();
   return motifs.any(t.contains);

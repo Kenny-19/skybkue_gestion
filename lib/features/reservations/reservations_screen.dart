@@ -789,7 +789,8 @@ class _ReservationDialogState extends ConsumerState<_ReservationDialog> {
         content: Text('Réservation enregistrée pour ${_guest.text.trim()}.',
             style: BsType.body(13, w: FontWeight.w600, color: Colors.white)),
       ));
-    } catch (e) {
+    } catch (e, st) {
+      signalerErreur(e, st, 'enregistrement réservation');
       if (!mounted) return;
       setState(() {
         _busy = false;

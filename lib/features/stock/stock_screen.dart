@@ -97,11 +97,18 @@ class StockScreen extends ConsumerWidget {
       ? e.toString()
       : 'Stock non modifié : $e';
 
+  /// Un refus ou une coupure est normal ; le reste part au journal.
+  static void _signaler(Object e, StackTrace st, String contexte) {
+    if (e is StockHorsLigne || e is StockRefus) return;
+    signalerErreur(e, st, contexte);
+  }
+
   static Future<void> _ajuster(
       BuildContext context, Future<void> Function() action) async {
     try {
       await action();
-    } catch (e) {
+    } catch (e, st) {
+      _signaler(e, st, 'ajustement stock');
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: BsColors.danger,
@@ -458,7 +465,8 @@ class StockScreen extends ConsumerWidget {
                                   threshold: trackStock ? t : 0,
                                 );
                           }
-                        } catch (e) {
+                        } catch (e, st) {
+                          _signaler(e, st, 'fiche article');
                           setSt(() => err = _pourquoi(e));
                           return;
                         }
@@ -541,7 +549,8 @@ class StockScreen extends ConsumerWidget {
                           await ref
                               .read(articlesRepoProvider)
                               .adjustQty(item.id, n, reason: 'ravitaillement');
-                        } catch (e) {
+                        } catch (e, st) {
+                          _signaler(e, st, 'ravitaillement');
                           setSt(() => err = _pourquoi(e));
                           return;
                         }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/user_error.dart';
 import '../../core/devise.dart';
 import '../../data/database.dart';
 import '../../data/providers.dart';
@@ -17,14 +18,15 @@ String _jjmm(DateTime d) =>
 
 /// Exécute [operation] ; un refus du serveur ou une erreur s'affiche, et
 /// la fenêtre reste ouverte. Renvoie vrai si c'est fait.
-Future<bool> _executer(
-    BuildContext context, Future<void> Function() operation) async {
+Future<bool> _executer(String quoi, BuildContext context,
+    Future<void> Function() operation) async {
   try {
     await operation();
     return true;
   } on OperationRefusee catch (e) {
     if (context.mounted) signalerRefus(context, e);
-  } catch (e) {
+  } catch (e, st) {
+    signalerErreur(e, st, quoi);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: BsColors.danger,
@@ -62,8 +64,8 @@ Widget _boutonPrincipal({
 
 Widget _cadre(List<Widget> enfants) => Dialog(
       backgroundColor: BsColors.paper,
-      shape:
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(BsRadius.md)),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(BsRadius.md)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440, maxHeight: 640),
         child: Padding(
@@ -150,7 +152,9 @@ void showProlonger(BuildContext ctx, WidgetRef ref, Room room) {
           libelle: 'Prolonger · nouveau départ le ${_jjmm(dep)}',
           onPressed: () async {
             setSt(() => busy = true);
-            final ok = await _executer(context,
+            final ok = await _executer(
+                'prolonger chambre ${room.number}',
+                context,
                 () => ref.read(roomsRepoProvider).prolonger(room.number, dep));
             if (ok && context.mounted) {
               Navigator.of(context).pop();
@@ -224,6 +228,7 @@ void showChangerChambre(
                 : () async {
                     setSt(() => busy = true);
                     final ok = await _executer(
+                        'changer chambre ${room.number}',
                         context,
                         () => ref
                             .read(roomsRepoProvider)

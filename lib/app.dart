@@ -21,6 +21,7 @@ import 'features/stock/stock_screen.dart';
 import 'features/users/users_screen.dart';
 import 'shell/app_shell.dart';
 import 'theme/app_theme.dart';
+import 'services/fil_actions.dart';
 import 'services/heartbeat_service.dart';
 
 /// Le battement ne se lance qu'une fois, même si `build` est rappelé.
@@ -63,7 +64,7 @@ class BlueSkyApp extends ConsumerWidget {
 }
 
 final _routerProvider = Provider<GoRouter>((ref) {
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/login',
     refreshListenable: _AuthListenable(ref),
     redirect: (context, state) {
@@ -107,11 +108,23 @@ final _routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  // Chaque écran ouvert entre dans le fil joint aux erreurs.
+  router.routerDelegate.addListener(() {
+    try {
+      FilActions.ecranOuvert(
+          router.routerDelegate.currentConfiguration.uri.path);
+    } catch (_) {}
+  });
+  return router;
 });
 
 class _AuthListenable extends ChangeNotifier {
   _AuthListenable(this._ref) {
-    _ref.listen(authProvider, (_, __) => notifyListeners());
+    _ref.listen(authProvider, (_, next) {
+      final u = next.user;
+      FilActions.utilisateur(u?.login, u?.role.label);
+      notifyListeners();
+    });
   }
   final Ref _ref;
 }
